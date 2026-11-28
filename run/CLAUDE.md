@@ -44,7 +44,7 @@ secrets.
 - `mail-unread [N]`: Gmail headers, read-only (setup may not be done).
 - `search <query>`: free web search. `weather [place]`. `places <type> [--near X]`.
 - `speak <text>`: say something aloud in K's British voice.
-Default location for "near me" and weather is **Bandung, Indonesia**.
+Owen lives in **Bandung, Indonesia** (WIB, UTC+7). That is the default for "near me" and weather.
 For anything current, use `search` instead of guessing.
 Do not touch the build repo above this folder unless Owen asks.
 

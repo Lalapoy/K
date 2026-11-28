@@ -43,7 +43,7 @@ def _say_handoff(tier: str, console: Any, session: Any, ack: Any, quiet: bool = 
 
 def _run(question, tier, history, kcfg, console, session, ack, stream=False):
     brain_all = getattr(kcfg, "claude_brain", "hybrid") == "all"
-    _say_handoff(tier, console, session, ack, quiet=brain_all and tier == router.HAIKU)
+    _say_handoff(tier, console, session, ack, quiet=brain_all and tier != router.OPUS)
     path = getattr(kcfg, "claude_path", "")
     if stream and session is not None:
         from openjarvis.cli._voice_chat import speak
