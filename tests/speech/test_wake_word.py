@@ -467,3 +467,14 @@ def test_persona_upgrades_v3(tmp_path):
     assert ensure_k_persona(soul) is True
     assert soul.read_text() == K_SOUL
     assert "proactive" in K_SOUL
+
+
+def test_persona_upgrades_v4_and_has_no_copyable_facts(tmp_path):
+    from openjarvis.k.persona import _K_SOUL_V4
+
+    soul = tmp_path / "SOUL.md"
+    soul.write_text(_K_SOUL_V4)
+    assert ensure_k_persona(soul) is True
+    # Small models copy examples word for word; none may contain a fake fact.
+    for invented in ("Odette", "Rain from noon", "Done."):
+        assert invented not in K_SOUL
