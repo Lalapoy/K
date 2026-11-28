@@ -11,7 +11,8 @@ K ships with `[engine] local_only = true`. It never calls a cloud model or a
 cloud speech service, even if API keys are set: the brain is a local Ollama
 model, hearing is faster-whisper and the voice is Kokoro, so it costs nothing
 to run. A good starting model on an Apple Silicon Mac is `qwen3:8b`
-(`ollama pull qwen3:8b`); `llama3.1:8b` also works.
+(`ollama pull qwen3:8b`); on an 8 GB Mac use `qwen3:4b-instruct`, which answers
+directly instead of thinking out loud.
 
 To allow cloud models or voices later, add this to `~/.openjarvis/config.toml`:
 
@@ -74,7 +75,7 @@ In `~/.openjarvis/config.toml`:
 wake_word = "Hey K, Okay K"   # comma-separated; any phrase works, e.g. "Hey Jarvis"
 wake_ack = "Yes, sir?"        # said when you only say the wake word ("" for silence)
 follow_up_seconds = 6.0       # 0 turns follow-ups off
-model = "base"                # Whisper size; "small" hears better, "tiny" is faster
+model = "small"               # Whisper size; "base" is faster but misses "Hey K"
 tts_backend = "kokoro"        # or openai_tts / cartesia / elevenlabs
 voice_id = "bf_emma"          # Kokoro: bf_isabella, bf_alice, bm_george, ...
 voice_speed = 1.0

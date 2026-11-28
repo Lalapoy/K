@@ -322,6 +322,7 @@ def speak(text: str, console: Any, session: VoiceSession | None = None) -> None:
     )
 
 
+_THINK_BLOCK = re.compile(r"<think>.*?(?:</think>|$)", re.DOTALL | re.IGNORECASE)
 _CODE_BLOCK = re.compile(r"```.*?(?:```|$)", re.DOTALL)
 _MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _BARE_URL = re.compile(r"https?://\S+")
@@ -336,6 +337,11 @@ def speech_text(text: str) -> str:
     Code blocks and URLs stay on screen only; headings, bullets, emphasis and
     table pipes are dropped so the voice does not read out symbols.
     """
+    # Reasoning models (e.g. qwen3) may emit <think>...</think>, sometimes
+    # with the opening tag missing; never read the reasoning aloud.
+    text = _THINK_BLOCK.sub(" ", text)
+    if "</think>" in text:
+        text = text.rsplit("</think>", 1)[1]
     out = _CODE_BLOCK.sub(" (the code is on screen) ", text)
     out = _MD_LINK.sub(r"\1", out)
     out = _BARE_URL.sub("the link on screen", out)

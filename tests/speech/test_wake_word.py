@@ -319,3 +319,10 @@ def test_persona_upgrades_previous_k_version(tmp_path):
     soul.write_text(_K_SOUL_V1)
     assert ensure_k_persona(soul) is True
     assert soul.read_text() == K_SOUL
+
+
+def test_speech_text_never_reads_reasoning_aloud():
+    assert speech_text("<think>The user wants Paris.</think>Paris, sir.") == (
+        "Paris, sir."
+    )
+    assert speech_text("Okay, the user is asking...\n</think>\n\nParis.") == "Paris."
