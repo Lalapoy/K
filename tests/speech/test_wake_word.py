@@ -457,3 +457,13 @@ def test_thinking_ack_is_spoken_and_varies(monkeypatch):
         acknowledge_in_background(_Console(), session).join()
     assert all(line in THINKING_ACKS for line in spoken)
     assert all(a != b for a, b in zip(spoken, spoken[1:]))
+
+
+def test_persona_upgrades_v3(tmp_path):
+    from openjarvis.k.persona import _K_SOUL_V3
+
+    soul = tmp_path / "SOUL.md"
+    soul.write_text(_K_SOUL_V3)
+    assert ensure_k_persona(soul) is True
+    assert soul.read_text() == K_SOUL
+    assert "proactive" in K_SOUL
