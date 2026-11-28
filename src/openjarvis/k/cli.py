@@ -26,6 +26,10 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(_mail_main(args[1:]))
     if args[:1] == ["whatsapp"]:
         sys.exit(_whatsapp_main(args[1:]))
+    if args[:1] == ["tool"]:
+        from openjarvis.k.runtools import main as tool_main
+
+        sys.exit(tool_main(args[1:]))
     from openjarvis.k.persona import ensure_k_persona
 
     try:
