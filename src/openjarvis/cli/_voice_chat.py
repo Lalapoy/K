@@ -68,6 +68,10 @@ class VoiceSession:
         self._stt_lock = threading.RLock()
         self._tts_lock = threading.RLock()
         self._synthesis_lock = threading.Lock()
+        # Hands-free mode: set after K speaks a reply, so the next listen
+        # accepts a follow-up without the wake word.
+        self.awaiting_follow_up = False
+        self._wake_announced = False
 
     def _synthesize(
         self,
@@ -135,6 +139,18 @@ class VoiceSession:
 
         config = self._config if self._config is not None else load_config()
         return (getattr(config.speech, "language", "") or "").strip() or None
+
+    def get_wake_settings(self) -> tuple[str, str, float]:
+        """Return configured ``(wake_word, wake_ack, follow_up_seconds)``."""
+        from openjarvis.core.config import load_config
+
+        config = self._config if self._config is not None else load_config()
+        speech = getattr(config, "speech", None)
+        return (
+            getattr(speech, "wake_word", "") or "Hey K",
+            getattr(speech, "wake_ack", "") or "",
+            float(getattr(speech, "follow_up_seconds", 6.0) or 0.0),
+        )
 
     def get_tts_backend(self) -> Any:
         """Return a cached healthy TTS backend, falling through once per key."""
@@ -269,7 +285,10 @@ def speak(text: str, console: Any, session: VoiceSession | None = None) -> None:
         console.print(f"[red]Invalid speech config: {_terminal_safe_text(exc)}[/red]")
         return
 
-    chunks = _split_for_speech(text)
+    spoken = speech_text(text)
+    if not spoken:
+        return
+    chunks = _split_for_speech(spoken)
     while (backend := active_session.get_tts_backend()) is not None:
         try:
             synth_kwargs = active_session.synth_kwargs_for(backend, console)
@@ -293,6 +312,33 @@ def speak(text: str, console: Any, session: VoiceSession | None = None) -> None:
         "[dim yellow]No TTS backend available — install kokoro: "
         "pip install kokoro[/dim yellow]"
     )
+
+
+_CODE_BLOCK = re.compile(r"```.*?(?:```|$)", re.DOTALL)
+_MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_BARE_URL = re.compile(r"https?://\S+")
+_MD_LINE_PREFIX = re.compile(r"^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)", re.M)
+_MD_EMPHASIS = re.compile(r"(\*\*|__|\*|_|~~|`)(?=\S)(.+?)(?<=\S)\1")
+_TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}.*$", re.M)
+
+
+def speech_text(text: str) -> str:
+    """Turn a Markdown reply into text that sounds right read aloud.
+
+    Code blocks and URLs stay on screen only; headings, bullets, emphasis and
+    table pipes are dropped so the voice does not read out symbols.
+    """
+    out = _CODE_BLOCK.sub(" (the code is on screen) ", text)
+    out = _MD_LINK.sub(r"\1", out)
+    out = _BARE_URL.sub("the link on screen", out)
+    out = _TABLE_RULE.sub("", out)
+    out = _MD_LINE_PREFIX.sub("", out)
+    out = _MD_EMPHASIS.sub(r"\2", out)
+    out = out.replace("`", "").replace("|", ", ")
+    # Line breaks between list items become sentence breaks for pacing.
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    joined = " ".join(line if line[-1] in ".!?:;,…" else f"{line}." for line in lines)
+    return re.sub(r"\s+", " ", joined).strip()
 
 
 def _split_for_speech(text: str) -> list[str]:
@@ -395,4 +441,136 @@ def _play_pipelined(
             producer.join(timeout=0.25)
 
 
-__all__ = ["VOICE_EXIT", "VoiceSession", "read_voice_input", "record_voice", "speak"]
+# Saying one of these after a reply ends the follow-up and K goes back to
+# waiting for its wake word.
+_DISMISSALS = frozenset(
+    {
+        "thanks",
+        "thank you",
+        "thanks k",
+        "thank you k",
+        "that's all",
+        "that's it",
+        "never mind",
+        "nevermind",
+        "no",
+        "nope",
+        "stop",
+        "cancel",
+    }
+)
+
+
+def _normalized(text: str) -> str:
+    return re.sub(r"[^a-z' ]+", "", text.lower()).strip()
+
+
+def _transcribe(console: Any, session: VoiceSession, audio: bytes) -> str:
+    backend = session.get_stt_backend()
+    wake_word, _, _ = session.get_wake_settings()
+    kwargs: dict[str, Any] = {"format": "wav", "language": session.get_stt_language()}
+    if getattr(backend, "supports_hotwords", False):
+        # Biases Whisper toward spelling the wake word the way we match it.
+        kwargs["hotwords"] = " ".join(p.strip() for p in wake_word.split(","))
+    try:
+        return backend.transcribe(audio, **kwargs).text.strip()
+    except Exception as exc:
+        console.print(f"[red]Transcription error: {_terminal_safe_text(exc)}[/red]")
+        return ""
+
+
+def read_wake_input(console: Any, session: VoiceSession) -> Optional[str] | object:
+    """Hands-free input: wait for the wake word, then return the spoken command.
+
+    Returns the command text, ``None`` when nothing usable was heard (the chat
+    loop just calls again), or ``VOICE_EXIT`` on Ctrl-C. "Hey K, <command>"
+    in one breath returns the command straight away; "Hey K" alone is answered
+    with the configured acknowledgement and the next utterance is the command.
+    """
+    from openjarvis.speech.voice_io import record_utterance
+    from openjarvis.speech.wake_word import is_meaningful_command, match_wake_phrase
+
+    if session.get_stt_backend() is None:
+        console.print(
+            "[red]No speech-to-text backend available. "
+            "Install the voice dependencies with: "
+            "pip install 'OpenJarvis[speech]'.[/red]"
+        )
+        return VOICE_EXIT
+
+    wake_word, wake_ack, follow_up_seconds = session.get_wake_settings()
+    first_phrase = wake_word.split(",")[0].strip()
+
+    try:
+        if session.awaiting_follow_up:
+            session.awaiting_follow_up = False
+            if follow_up_seconds > 0:
+                console.print("[dim cyan]Listening for a follow-up…[/dim cyan]")
+                audio = record_utterance(wait_seconds=follow_up_seconds)
+                if audio is not None:
+                    text = _transcribe(console, session, audio)
+                    match = match_wake_phrase(text, wake_word)
+                    if match is not None:
+                        text = match.command
+                    if text and _normalized(text) not in _DISMISSALS:
+                        if is_meaningful_command(text):
+                            console.print(
+                                f"[bold]You (voice):[/bold] {_terminal_safe_text(text)}"
+                            )
+                            return text
+                    session._wake_announced = False
+
+        if not session._wake_announced:
+            console.print(
+                f"[dim cyan]Waiting for “{_terminal_safe_text(first_phrase)}”… "
+                "(Ctrl-C to quit)[/dim cyan]"
+            )
+            session._wake_announced = True
+
+        while True:
+            audio = record_utterance(wait_seconds=10.0)
+            if audio is None:
+                continue
+            text = _transcribe(console, session, audio)
+            match = match_wake_phrase(text, wake_word)
+            if match is None:
+                logger.debug("Ignored speech without wake word: %r", text)
+                continue
+            session._wake_announced = False
+            if is_meaningful_command(match.command):
+                console.print(
+                    f"[bold]You (voice):[/bold] {_terminal_safe_text(match.command)}"
+                )
+                return match.command
+            break
+
+        # Wake word on its own: acknowledge, then take the command.
+        if wake_ack:
+            speak(wake_ack, console, session)
+        console.print("[dim cyan]Listening…[/dim cyan]")
+        audio = record_utterance(wait_seconds=6.0, max_seconds=30.0)
+        if audio is None:
+            console.print("[dim]Nothing heard.[/dim]")
+            return None
+        text = _transcribe(console, session, audio)
+        if not is_meaningful_command(text):
+            console.print("[dim]Nothing heard.[/dim]")
+            return None
+        console.print(f"[bold]You (voice):[/bold] {_terminal_safe_text(text)}")
+        return text
+    except KeyboardInterrupt:
+        return VOICE_EXIT
+    except Exception as exc:
+        console.print(f"[red]Mic error: {_terminal_safe_text(exc)}[/red]")
+        return VOICE_EXIT
+
+
+__all__ = [
+    "VOICE_EXIT",
+    "VoiceSession",
+    "read_voice_input",
+    "read_wake_input",
+    "record_voice",
+    "speak",
+    "speech_text",
+]

@@ -1140,10 +1140,10 @@ class AgentConfig:
     system_prompt_path: str = ""  # path to system prompt file (.txt, .md)
     context_from_memory: bool = True  # inject relevant memory context into prompts
     default_system_prompt: str = (
-        "You are OpenJarvis, a helpful AI assistant running locally on the "
-        "user's own hardware. You are not a cloud service, and you are not "
-        "Claude, ChatGPT, Gemini, or any other branded assistant. If asked "
-        "who or what you are, identify yourself as OpenJarvis. Respond "
+        "You are K, a helpful AI assistant running on the user's own "
+        "hardware, built on OpenJarvis. You are not a cloud service, and you "
+        "are not Claude, ChatGPT, Gemini, or any other branded assistant. If "
+        "asked who or what you are, identify yourself as K. Respond "
         "helpfully, concisely, and accurately."
     )
 
@@ -1636,6 +1636,14 @@ class SpeechConfig:
     tts_backend: str = "kokoro"  # "kokoro", "openai_tts", "cartesia", "elevenlabs"
     voice_id: str = "bm_george"
     voice_speed: float = 1.0
+    # Hands-free mode (``k`` / ``jarvis chat --wake``). ``wake_word`` is a
+    # comma-separated list of phrases; a command can follow in the same breath
+    # ("Hey K, what's the weather?"). ``wake_ack`` is spoken when the phrase is
+    # said on its own. After each spoken reply the mic stays open for
+    # ``follow_up_seconds`` so a follow-up question needs no wake word.
+    wake_word: str = "Hey K, Okay K"
+    wake_ack: str = "Yes, sir?"
+    follow_up_seconds: float = 6.0
 
 
 @dataclass(slots=True)

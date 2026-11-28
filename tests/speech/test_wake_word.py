@@ -1,0 +1,248 @@
+"""Hands-free mode: wake-phrase matching, spoken-text cleanup and the listen loop."""
+
+from __future__ import annotations
+
+import io
+import struct
+import sys
+import wave
+from dataclasses import dataclass
+from types import SimpleNamespace
+
+import pytest
+
+from openjarvis.cli import _voice_chat
+from openjarvis.cli._voice_chat import (
+    VOICE_EXIT,
+    VoiceSession,
+    read_wake_input,
+    speech_text,
+)
+from openjarvis.k.persona import K_SOUL, ensure_k_persona
+from openjarvis.speech._stubs import TranscriptionResult
+from openjarvis.speech.voice_io import record_utterance
+from openjarvis.speech.wake_word import is_meaningful_command, match_wake_phrase
+
+WAKE = "Hey K, Okay K"
+
+
+@pytest.mark.parametrize(
+    ("heard", "command"),
+    [
+        ("Hey K, what's the weather?", "what's the weather?"),
+        ("Hey, Kay.", ""),
+        ("hi kay", ""),
+        ("Okay K text Mum I'm late", "text Mum I'm late"),
+        ("OK, K. Open Safari.", "Open Safari."),
+        ("Um, hey K. Open Safari.", "Open Safari."),
+        ("Yeah, hey K, play music", "play music"),
+    ],
+)
+def test_wake_phrase_matches_whisper_spellings(heard, command):
+    match = match_wake_phrase(heard, WAKE)
+    assert match is not None
+    assert match.command == command
+
+
+@pytest.mark.parametrize(
+    "heard",
+    [
+        "I told her hey K is great",
+        "Hey Kate.",
+        "Thank you.",
+        "Okay, let's go",
+        "",
+    ],
+)
+def test_wake_phrase_ignores_other_speech(heard):
+    assert match_wake_phrase(heard, WAKE) is None
+
+
+def test_wake_phrase_is_configurable():
+    assert match_wake_phrase("Hey Jarvis, lights", "Hey Jarvis").command == "lights"
+    assert match_wake_phrase("Hey K, lights", "Hey Jarvis") is None
+
+
+def test_meaningful_command():
+    assert is_meaningful_command("open safari")
+    assert not is_meaningful_command(" . ")
+    assert not is_meaningful_command("uh")
+
+
+def test_speech_text_strips_markdown():
+    reply = (
+        "## Weather\n\nIt's **sunny**, sir.\n\n- High of 21\n- Low of 12\n\n"
+        "See [the forecast](https://example.com).\n\n```py\nprint(1)\n```\n"
+    )
+    spoken = speech_text(reply)
+    assert spoken == (
+        "Weather. It's sunny, sir. High of 21. Low of 12. "
+        "See the forecast. (the code is on screen)."
+    )
+    for symbol in ("#", "*", "`", "](", "http"):
+        assert symbol not in spoken
+
+
+# ---------------------------------------------------------------- recording
+
+
+class _FakeStream:
+    def __init__(self, frames):
+        self.frames = iter(frames)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return None
+
+    def read(self, chunk):
+        return next(self.frames), False
+
+
+_LOUD = struct.pack("1024h", *([1000] * 1024))
+_QUIET = bytes(1024 * 2)
+
+
+def _install_mic(monkeypatch, frames):
+    sd = SimpleNamespace(RawInputStream=lambda **kw: _FakeStream(frames))
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+
+
+def _frame_count(wav: bytes) -> int:
+    with wave.open(io.BytesIO(wav)) as wf:
+        return wf.getnframes() // 1024
+
+
+def test_record_utterance_returns_none_when_nobody_speaks(monkeypatch):
+    _install_mic(monkeypatch, [_QUIET] * 10)
+    assert record_utterance(sample_rate=1024, wait_seconds=3) is None
+
+
+def test_record_utterance_drops_leading_silence(monkeypatch):
+    frames = [_QUIET] * 8 + [_LOUD] * 2 + [_QUIET] * 5
+    _install_mic(monkeypatch, frames)
+    wav = record_utterance(
+        sample_rate=1024, wait_seconds=20, silence_seconds=2, preroll_seconds=1
+    )
+    # one pre-roll chunk + two speech chunks + two trailing silence chunks
+    assert _frame_count(wav) == 5
+
+
+# ---------------------------------------------------------------- listen loop
+
+
+@dataclass
+class _Speech:
+    wake_word: str = WAKE
+    wake_ack: str = "Yes, sir?"
+    follow_up_seconds: float = 6.0
+    language: str = ""
+    tts_backend: str = "kokoro"
+    voice_id: str = ""
+    voice_speed: float = 1.0
+
+
+class _Console:
+    def __init__(self):
+        self.messages = []
+
+    def print(self, message):
+        self.messages.append(str(message))
+
+
+class _STT:
+    supports_hotwords = True
+
+    def __init__(self, heard):
+        self.heard = iter(heard)
+        self.hotwords = []
+
+    def transcribe(self, audio, **kwargs):
+        self.hotwords.append(kwargs.get("hotwords"))
+        return TranscriptionResult(text=next(self.heard))
+
+
+def _session(monkeypatch, heard, utterances):
+    session = VoiceSession(config=SimpleNamespace(speech=_Speech()))
+    stt = _STT(heard)
+    monkeypatch.setattr(session, "get_stt_backend", lambda: stt)
+    queue = iter(utterances)
+    monkeypatch.setattr(
+        "openjarvis.speech.voice_io.record_utterance", lambda **kw: next(queue)
+    )
+    spoken = []
+    monkeypatch.setattr(_voice_chat, "speak", lambda text, *a: spoken.append(text))
+    return session, stt, spoken
+
+
+def test_wake_and_command_in_one_breath(monkeypatch):
+    session, stt, spoken = _session(
+        monkeypatch,
+        heard=["what's on TV", "Hey K, what's the time?"],
+        utterances=[None, b"chatter", b"wake"],
+    )
+    assert read_wake_input(_Console(), session) == "what's the time?"
+    assert spoken == []
+    assert stt.hotwords[0] == "Hey K Okay K"
+
+
+def test_wake_word_alone_is_acknowledged(monkeypatch):
+    session, _, spoken = _session(
+        monkeypatch,
+        heard=["Hey K.", "Turn on the lights"],
+        utterances=[b"wake", b"command"],
+    )
+    assert read_wake_input(_Console(), session) == "Turn on the lights"
+    assert spoken == ["Yes, sir?"]
+
+
+def test_follow_up_needs_no_wake_word(monkeypatch):
+    session, _, _ = _session(
+        monkeypatch, heard=["And tomorrow?"], utterances=[b"follow-up"]
+    )
+    session.awaiting_follow_up = True
+    assert read_wake_input(_Console(), session) == "And tomorrow?"
+    assert session.awaiting_follow_up is False
+
+
+def test_dismissal_returns_to_waiting_for_wake_word(monkeypatch):
+    session, _, _ = _session(
+        monkeypatch,
+        heard=["Thanks.", "Okay K, set a timer"],
+        utterances=[b"thanks", b"wake"],
+    )
+    session.awaiting_follow_up = True
+    assert read_wake_input(_Console(), session) == "set a timer"
+
+
+def test_ctrl_c_exits(monkeypatch):
+    session, _, _ = _session(monkeypatch, heard=[], utterances=[])
+
+    def interrupted(**kw):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("openjarvis.speech.voice_io.record_utterance", interrupted)
+    assert read_wake_input(_Console(), session) is VOICE_EXIT
+
+
+# ---------------------------------------------------------------- persona
+
+
+def test_persona_written_when_missing_or_stock(tmp_path):
+    soul = tmp_path / "SOUL.md"
+    assert ensure_k_persona(soul) is True
+    assert soul.read_text() == K_SOUL
+
+    soul.write_text(
+        "# Agent Persona\n\nYou are Jarvis, a helpful personal AI assistant.\n"
+    )
+    assert ensure_k_persona(soul) is True
+    assert soul.read_text() == K_SOUL
+
+
+def test_persona_keeps_user_edits(tmp_path):
+    soul = tmp_path / "SOUL.md"
+    soul.write_text("You are K but grumpier.")
+    assert ensure_k_persona(soul) is False
+    assert soul.read_text() == "You are K but grumpier."
