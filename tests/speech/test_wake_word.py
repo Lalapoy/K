@@ -184,7 +184,7 @@ def test_wake_and_command_in_one_breath(monkeypatch):
     )
     assert read_wake_input(_Console(), session) == "what's the time?"
     assert spoken == []
-    assert stt.hotwords[0] == "Hey K Okay K"
+    assert stt.hotwords[0] is None  # hint made Whisper drop the wake word
 
 
 def test_wake_word_alone_is_acknowledged(monkeypatch):
@@ -344,3 +344,22 @@ def test_persona_upgrades_v2(tmp_path):
     soul.write_text(_K_SOUL_V2)
     assert ensure_k_persona(soul) is True
     assert soul.read_text() == K_SOUL
+
+
+@pytest.mark.parametrize(
+    ("asked", "answer"),
+    [
+        ("what time is it?", "It's 4:05 PM."),
+        ("What's the time", "It's 4:05 PM."),
+        ("Can you tell me what time it is", None),
+        ("what day is it today?", "It's Saturday, 28 November."),
+        ("What's the date?", "It's Saturday, 28 November."),
+        ("what time is my meeting", None),
+    ],
+)
+def test_quick_answers_skip_the_model(asked, answer):
+    from datetime import datetime
+
+    from openjarvis.k.quick import quick_answer
+
+    assert quick_answer(asked, now=lambda: datetime(2026, 11, 28, 16, 5)) == answer

@@ -510,6 +510,19 @@ def chat(
                     console.print(f"[bold]{role}:[/bold] {msg.content[:200]}")
             continue
 
+        if wake_mode:
+            from openjarvis.k.quick import quick_answer
+
+            instant = quick_answer(user_input)
+            if instant is not None:
+                # Clock questions don't need the model; skip seconds of
+                # inference on a small machine.
+                assert voice_session is not None
+                console.print(Markdown(instant))
+                speak(instant, console, voice_session)
+                voice_session.awaiting_follow_up = True
+                continue
+
         # Add user message
         history.append(Message(role=Role.USER, content=user_input))
 

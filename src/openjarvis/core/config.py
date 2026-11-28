@@ -1629,10 +1629,10 @@ class SpeechConfig:
     """Speech-to-text settings."""
 
     backend: str = "auto"  # "auto", "faster-whisper", "openai", "deepgram"
-    # Whisper model size: tiny, base, small, medium, large-v3. K uses "small":
-    # "base" drops a short wake phrase like "Hey K" (tested on an M1 Mac,
-    # about 3 s per phrase with "small").
-    model: str = "small"
+    # Whisper model size: tiny, base, small, medium, large-v3. "base" heard
+    # "Hey K" correctly on an M1 in 0.4 s (vs 1.2 s for "small") and uses
+    # less memory, which matters most on 8 GB Macs.
+    model: str = "base"
     language: str = ""  # Empty = auto-detect
     device: str = "auto"  # "auto", "cpu", "cuda"
     compute_type: str = "float16"  # "float16", "int8", "float32"

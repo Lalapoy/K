@@ -481,11 +481,10 @@ def _normalized(text: str) -> str:
 
 def _transcribe(console: Any, session: VoiceSession, audio: bytes) -> str:
     backend = session.get_stt_backend()
-    wake_word, _, _ = session.get_wake_settings()
     kwargs: dict[str, Any] = {"format": "wav", "language": session.get_stt_language()}
-    if getattr(backend, "supports_hotwords", False):
-        # Biases Whisper toward spelling the wake word the way we match it.
-        kwargs["hotwords"] = " ".join(p.strip() for p in wake_word.split(","))
+    # No ``hotwords`` hint: on a real M1 it made Whisper drop "Hey K" from
+    # the transcript (base and tiny), while unhinted spellings such as
+    # "Hey Kay" are already covered by the wake-word matcher.
     try:
         return backend.transcribe(audio, **kwargs).text.strip()
     except Exception as exc:
