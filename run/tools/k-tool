@@ -1,0 +1,9 @@
+#!/bin/bash
+# Runs K's tools from the build repo's venv. Usage: tools/k-tool <command> ...
+set -e
+RUN_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(dirname "$RUN_DIR")"
+PY="$REPO/.venv/bin/python"
+[ -x "$PY" ] || PY="$(command -v python3)"
+cd "$REPO"
+exec env PYTHONPATH="$REPO/src" "$PY" -c 'import sys; from openjarvis.k.runtools import main; sys.exit(main(sys.argv[1:]))' "$@"

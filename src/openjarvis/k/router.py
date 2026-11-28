@@ -226,6 +226,38 @@ def _log(entry: dict) -> None:
         pass
 
 
+_RUN_SYSTEM = (
+    "Voice mode: the user is speaking to you hands-free and your reply is read "
+    "aloud by a British text-to-speech voice. Format: first, a spoken answer of "
+    "at most two plain sentences (no markdown, no lists, no links). If more "
+    "detail would help, add a blank line and then the full answer in Markdown."
+)
+
+_RUN_TOOLS = [
+    "Bash(tools/k-tool:*)", "Read", "Glob", "Grep",
+    "Write(memory/**)", "Edit(memory/**)",
+]
+
+
+def run_dir() -> Optional[Path]:
+    """The "run side" folder (``<repo>/run``, or ``$K_RUN_DIR``) if it is set up.
+
+    When present, Claude is started inside it, so its CLAUDE.md persona, memory
+    notes and ``tools/k-tool`` apply to hands-free answers too.
+    """
+    path = Path(os.environ.get("K_RUN_DIR") or Path(__file__).resolve().parents[3] / "run")
+    return path if (path / "CLAUDE.md").is_file() else None
+
+
+def _claude_mode() -> tuple[list[str], Optional[Path]]:
+    """Tool/system flags and working directory for a headless Claude call."""
+    run = run_dir()
+    if run is not None:
+        return ["--allowedTools", *_RUN_TOOLS, "--append-system-prompt", _RUN_SYSTEM], run
+    return ["--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+            "--append-system-prompt", _SYSTEM], None
+
+
 def ask_claude(
     question: str,
     tier: str,
@@ -246,20 +278,20 @@ def ask_claude(
         lines = [f"{who}: {what[:300]}" for who, what in context[-4:]]
         prompt = "Recent conversation:\n" + "\n".join(lines) + f"\n\nOwen now asks: {question}"
 
+    mode_args, run_cwd = _claude_mode()
     # Never a paid API key: strip it so Claude Code uses the plan login.
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
     cmd = [
         exe, "-p", prompt,
         "--model", tier,
         "--output-format", "json",
-        "--tools", "",
-        "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-        "--append-system-prompt", _SYSTEM,
+        *mode_args,
     ]
     started = time.time()
     try:
-        # Run from an empty temp dir so no project files or CLAUDE.md load.
-        with tempfile.TemporaryDirectory(prefix="k-claude-") as cwd:
+        # Run side if set up; otherwise an empty temp dir so no CLAUDE.md loads.
+        with tempfile.TemporaryDirectory(prefix="k-claude-") as tmp:
+            cwd = str(run_cwd or tmp)
             proc = runner(
                 cmd, capture_output=True, text=True, timeout=TIMEOUTS.get(tier, 60),
                 env=env, cwd=cwd, stdin=subprocess.DEVNULL,
@@ -328,12 +360,12 @@ def stream_claude(
     if context:
         lines = [f"{who}: {what[:300]}" for who, what in context[-4:]]
         prompt = "Recent conversation:\n" + "\n".join(lines) + f"\n\nOwen now asks: {question}"
+    mode_args, run_cwd = _claude_mode()
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
     cmd = [
         exe, "-p", prompt, "--model", tier,
         "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-        "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-        "--append-system-prompt", _SYSTEM,
+        *mode_args,
     ]
     started = time.time()
     text = ""
@@ -341,7 +373,8 @@ def stream_claude(
     payload: dict = {}
     spoken: list[str] = []
     timed_out = False
-    with tempfile.TemporaryDirectory(prefix="k-claude-") as cwd:
+    with tempfile.TemporaryDirectory(prefix="k-claude-") as tmp:
+        cwd = str(run_cwd or tmp)
         try:
             proc = popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          env=env, cwd=cwd, stdin=subprocess.DEVNULL)
