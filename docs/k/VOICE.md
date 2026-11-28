@@ -1,6 +1,6 @@
 # Talking to K
 
-K listens for **"Hey K"** (or "Okay K", "Hi K", "Hello K", "Good morning K" and similar greetings), does what you ask, and answers out
+K listens for **"Hey K"** (or just "K", "Okay K", "Hi K", "Hello K", "Good morning K" and similar greetings), does what you ask, and answers out
 loud in a British female voice. Everything runs on your Mac: speech-to-text is
 faster-whisper, the voice is Kokoro (`bf_emma`), and the brain is whatever
 model OpenJarvis is set up with (Ollama by default).

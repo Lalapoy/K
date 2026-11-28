@@ -428,3 +428,20 @@ def test_greeting_alone_is_greeted_back(monkeypatch):
     session._config.speech.wake_word = _default_wake()
     assert read_wake_input(_Console(), session) == "What's on today?"
     assert spoken[0].startswith(("Hello, sir", "Good"))
+
+
+@pytest.mark.parametrize(
+    ("heard", "command"),
+    [("K.", ""), ("Kay?", ""), ("K, what time is it?", "what time is it?")],
+)
+def test_bare_k_wakes_at_the_start(heard, command):
+    match = match_wake_phrase(heard, _default_wake())
+    assert match is not None and match.command == command
+
+
+@pytest.mark.parametrize(
+    "heard",
+    ["Kay said she'd call", "Okay.", "OK, let's go", "So K."],
+)
+def test_bare_k_does_not_misfire(heard):
+    assert match_wake_phrase(heard, _default_wake()) is None

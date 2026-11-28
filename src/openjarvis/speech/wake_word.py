@@ -68,6 +68,17 @@ def _same_word(heard: str, expected: str) -> bool:
     return heard in _SOUNDS_LIKE.get(expected, ())
 
 
+_AFTER_BARE_NAME = re.compile(r"\s*(?:[,.!?…:;]|$)")
+
+
+def _bare_name_ok(text: str, window: list, start: int) -> bool:
+    """A one-word wake phrase ("K") must open the utterance and be followed by
+    a pause, so "Kay said hi" or "okay" mid-sentence never wakes K."""
+    if start != 0 or not window:
+        return False
+    return bool(_AFTER_BARE_NAME.match(text, window[-1].end()))
+
+
 def match_wake_phrase(
     transcript: str, phrases: str | Iterable[str]
 ) -> Optional[WakeMatch]:
@@ -93,6 +104,8 @@ def match_wake_phrase(
         best = None
         for phrase in parsed:
             window = words[start : start + len(phrase)]
+            if len(phrase) == 1 and not _bare_name_ok(lowered, window, start):
+                continue
             if len(window) == len(phrase) and all(
                 _same_word(m.group(), w) for m, w in zip(window, phrase)
             ):
