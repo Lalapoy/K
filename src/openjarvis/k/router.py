@@ -108,13 +108,16 @@ class Route:
 def classify(text: str, brain: str = "hybrid") -> Route:
     """Pick who should answer. Pure and instant; no model or network.
 
-    With ``brain="all"`` nothing stays local: chatter and factual questions go
-    to Haiku (fast), everything else to Sonnet, heavy jobs to Opus.
+    With ``brain="all"`` nothing stays local: pure chatter goes to Haiku
+    (fast), everything else to Sonnet at least (quality over credits), heavy
+    jobs to Opus.
     """
     route = _classify(text)
-    if brain == "all" and route.tier == LOCAL:
-        tier = HAIKU if route.reason == "chatter" else SONNET
-        return Route(tier, route.reason)
+    if brain == "all":
+        if route.tier == LOCAL:
+            return Route(HAIKU if route.reason == "chatter" else SONNET, route.reason)
+        if route.tier == HAIKU:
+            return Route(SONNET, route.reason)
     return route
 
 
