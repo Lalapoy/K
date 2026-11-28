@@ -119,6 +119,10 @@ desktop = [
 # present on PATH (brew install espeak-ng) for out-of-dictionary words.
 voice = [
     "kokoro>=0.9",
+    # Kokoro's English G2P (misaki) loads this spaCy model and otherwise tries
+    # to pip-install it at the first spoken reply, which crashes a background
+    # (launchd) K where no pip/venv is active.
+    "en-core-web-sm>=3.8",  # source pinned in [tool.uv.sources]
     "soundfile>=0.12",
     "sounddevice>=0.5",  # play_wav / record_until_silence in speech/voice_io.py
     "numpy>=1.24",
@@ -248,6 +252,8 @@ fallback_version = "0.0.0+unknown"
 
 [tool.uv.sources]
 openjarvis-rust = { path = "rust/crates/openjarvis-python" }
+# spaCy English model for Kokoro (voice extra); not published on PyPI.
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
 
 [tool.hatch.build.targets.sdist]
 # Tauri release bundles carry these executables; Python source distributions
