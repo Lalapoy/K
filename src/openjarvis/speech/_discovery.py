@@ -16,6 +16,14 @@ DISCOVERY_ORDER = [
     "deepgram",
 ]
 
+# Backends that run on this machine; the only ones allowed with
+# ``[engine] local_only``.
+LOCAL_BACKENDS = frozenset({"faster-whisper"})
+
+
+def _local_only(config: "JarvisConfig") -> bool:
+    return bool(getattr(getattr(config, "engine", None), "local_only", False))
+
 
 def _create_backend(
     key: str,
@@ -62,6 +70,10 @@ def get_speech_backend(config: "JarvisConfig") -> Optional["SpeechBackend"]:
     import openjarvis.speech  # noqa: F401
 
     backend_key = config.speech.backend
+    local_only = _local_only(config)
+    if local_only and backend_key != "auto" and backend_key not in LOCAL_BACKENDS:
+        # A cloud backend named in config falls back to local auto-discovery.
+        backend_key = "auto"
 
     if backend_key != "auto":
         backend = _create_backend(backend_key, config)
@@ -74,6 +86,8 @@ def get_speech_backend(config: "JarvisConfig") -> Optional["SpeechBackend"]:
 
     # Auto-discovery: try each in priority order
     for key in DISCOVERY_ORDER:
+        if local_only and key not in LOCAL_BACKENDS:
+            continue
         backend = _create_backend(key, config)
         if backend is None:
             continue

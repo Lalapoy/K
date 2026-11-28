@@ -81,6 +81,74 @@ def record_until_silence(
     return _frames_to_wav(frames, sample_rate)
 
 
+def record_utterance(
+    *,
+    sample_rate: int = _SAMPLE_RATE,
+    silence_threshold: int = _SILENCE_THRESHOLD,
+    # Shorter than push-to-talk's 1.5 s: in hands-free mode every extra
+    # moment of trailing silence is a moment before K starts answering.
+    silence_seconds: float = 0.8,
+    wait_seconds: float = 10.0,
+    max_seconds: float = 15.0,
+    preroll_seconds: float = 0.5,
+) -> bytes | None:
+    """Wait up to ``wait_seconds`` for speech, then record until silence.
+
+    Unlike :func:`record_until_silence`, the silence before speech starts is
+    dropped (apart from a short pre-roll so the first syllable is kept), and
+    ``None`` is returned when nobody spoke. Used by hands-free listening, where
+    the mic is open most of the time and only real utterances should reach
+    speech-to-text.
+    """
+    try:
+        import sounddevice as sd
+    except ImportError:
+        raise RuntimeError(
+            "sounddevice is required for voice input. "
+            "Install with: pip install sounddevice"
+        )
+    from collections import deque
+
+    chunks_per_second = sample_rate / _CHUNK
+    wait_chunks = max(1, int(wait_seconds * chunks_per_second))
+    silence_chunks = int(silence_seconds * chunks_per_second)
+    max_chunks = max(1, int(max_seconds * chunks_per_second))
+    preroll: deque[bytes] = deque(
+        maxlen=max(1, int(preroll_seconds * chunks_per_second))
+    )
+
+    frames: list[bytes] = []
+    silence_count = 0
+    waited = 0
+
+    with sd.RawInputStream(
+        samplerate=sample_rate,
+        channels=_CHANNELS,
+        dtype="int16",
+        blocksize=_CHUNK,
+    ) as stream:
+        while True:
+            raw, _ = stream.read(_CHUNK)
+            data = bytes(raw)
+            loud = _rms(data) > silence_threshold
+            if not frames:
+                if loud:
+                    frames.extend(preroll)
+                    frames.append(data)
+                    continue
+                preroll.append(data)
+                waited += 1
+                if waited >= wait_chunks:
+                    return None
+                continue
+            frames.append(data)
+            silence_count = 0 if loud else silence_count + 1
+            if silence_count >= silence_chunks or len(frames) >= max_chunks:
+                break
+
+    return _frames_to_wav(frames, sample_rate)
+
+
 def _frames_to_wav(frames: list[bytes], sample_rate: int) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
@@ -147,4 +215,4 @@ def play_wav(audio: bytes, sample_rate: int = 24000) -> None:
     sd.wait()
 
 
-__all__ = ["play_audio_file", "play_wav", "record_until_silence"]
+__all__ = ["play_audio_file", "play_wav", "record_until_silence", "record_utterance"]

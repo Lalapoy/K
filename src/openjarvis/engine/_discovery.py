@@ -71,6 +71,18 @@ def _make_engine(key: str, config: JarvisConfig) -> InferenceEngine:
     return cls()
 
 
+def is_local_only(config: JarvisConfig) -> bool:
+    """True when ``[engine] local_only`` forbids cloud engines (K's default)."""
+    return bool(getattr(config.engine, "local_only", False))
+
+
+def _class_is_cloud(key: str) -> bool:
+    try:
+        return bool(getattr(EngineRegistry.get(key), "is_cloud", False))
+    except Exception:
+        return False
+
+
 def _maybe_register_mining_sidecar_engine() -> None:
     """If a mining sidecar exists with a ``vllm_endpoint``, register a derived
     vLLM engine class pointing at it.  Idempotent.  Quiet on error.
@@ -134,9 +146,15 @@ def discover_engines(config: JarvisConfig) -> List[Tuple[str, InferenceEngine]]:
     # irrelevant and the result is identical to the serial version (#263).
     keys = list(EngineRegistry.keys())
 
+    local_only = is_local_only(config)
+
     def _probe(key: str) -> Tuple[str, InferenceEngine] | None:
         try:
+            if local_only and _class_is_cloud(key):
+                return None
             engine = _make_engine(key, config)
+            if local_only and getattr(engine, "is_cloud", False):
+                return None
             if engine.health():
                 return (key, engine)
         except Exception as exc:
@@ -195,12 +213,23 @@ def get_engine(
     Returns ``(key, engine_instance)`` or ``None`` if no engine is available.
     """
 
+    local_only = is_local_only(config)
+
     def _usable(engine: InferenceEngine) -> bool:
+        if local_only and getattr(engine, "is_cloud", False):
+            return False
         return engine.health() and (model is None or engine.can_serve(model))
 
     if engine_key:
         if not EngineRegistry.contains(engine_key):
             logger.warning("Requested engine %r is not registered", engine_key)
+            return None
+        if local_only and _class_is_cloud(engine_key):
+            logger.warning(
+                "Engine %r is a cloud service and [engine] local_only is on; "
+                "set local_only = false in config.toml to allow it",
+                engine_key,
+            )
             return None
         try:
             engine = _make_engine(engine_key, config)
@@ -262,4 +291,4 @@ def get_engine(
     return chosen
 
 
-__all__ = ["discover_engines", "discover_models", "get_engine"]
+__all__ = ["discover_engines", "discover_models", "get_engine", "is_local_only"]

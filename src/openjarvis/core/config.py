@@ -478,6 +478,11 @@ class EngineConfig:
     """Inference engine settings with nested per-engine configs."""
 
     default: str = "ollama"
+    # K: never call a paid/cloud service. Cloud model engines (OpenAI,
+    # Anthropic, OpenRouter, LiteLLM, NIM...) and cloud speech backends are
+    # skipped, so everything runs on this machine at no cost. Set
+    # ``local_only = false`` under ``[engine]`` to allow them again.
+    local_only: bool = True
     ollama: OllamaEngineConfig = field(default_factory=OllamaEngineConfig)
     vllm: VLLMEngineConfig = field(default_factory=VLLMEngineConfig)
     sglang: SGLangEngineConfig = field(default_factory=SGLangEngineConfig)
@@ -1140,10 +1145,10 @@ class AgentConfig:
     system_prompt_path: str = ""  # path to system prompt file (.txt, .md)
     context_from_memory: bool = True  # inject relevant memory context into prompts
     default_system_prompt: str = (
-        "You are OpenJarvis, a helpful AI assistant running locally on the "
-        "user's own hardware. You are not a cloud service, and you are not "
-        "Claude, ChatGPT, Gemini, or any other branded assistant. If asked "
-        "who or what you are, identify yourself as OpenJarvis. Respond "
+        "You are K, a helpful AI assistant running on the user's own "
+        "hardware, built on OpenJarvis. You are not a cloud service, and you "
+        "are not Claude, ChatGPT, Gemini, or any other branded assistant. If "
+        "asked who or what you are, identify yourself as K. Respond "
         "helpfully, concisely, and accurately."
     )
 
@@ -1624,7 +1629,10 @@ class SpeechConfig:
     """Speech-to-text settings."""
 
     backend: str = "auto"  # "auto", "faster-whisper", "openai", "deepgram"
-    model: str = "base"  # Whisper model size: tiny, base, small, medium, large-v3
+    # Whisper model size: tiny, base, small, medium, large-v3. "base" heard
+    # "Hey K" correctly on an M1 in 0.4 s (vs 1.2 s for "small") and uses
+    # less memory, which matters most on 8 GB Macs.
+    model: str = "base"
     language: str = ""  # Empty = auto-detect
     device: str = "auto"  # "auto", "cpu", "cuda"
     compute_type: str = "float16"  # "float16", "int8", "float32"
@@ -1634,8 +1642,19 @@ class SpeechConfig:
     # Kokoro IDs: bm_george / bm_lewis (British male), bf_emma / bf_isabella
     # (British female), af_* / am_* (American).
     tts_backend: str = "kokoro"  # "kokoro", "openai_tts", "cartesia", "elevenlabs"
-    voice_id: str = "bm_george"
+    voice_id: str = "bf_emma"  # K: British female
     voice_speed: float = 1.0
+    # Hands-free mode (``k`` / ``jarvis chat --wake``). ``wake_word`` is a
+    # comma-separated list of phrases; a command can follow in the same breath
+    # ("Hey K, what's the weather?"). ``wake_ack`` is spoken when the phrase is
+    # said on its own. After each spoken reply the mic stays open for
+    # ``follow_up_seconds`` so a follow-up question needs no wake word.
+    wake_word: str = (
+        "K, Hey K, Okay K, Hi K, Hello K, Yo K, Morning K, Good morning K, "
+        "Good afternoon K, Good evening K"
+    )
+    wake_ack: str = "Yes, sir?"
+    follow_up_seconds: float = 6.0
 
 
 @dataclass(slots=True)

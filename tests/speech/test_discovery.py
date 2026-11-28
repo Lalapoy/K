@@ -53,6 +53,7 @@ def test_auto_discovery_skips_unhealthy_backend() -> None:
     from openjarvis.speech._discovery import get_speech_backend
 
     config = JarvisConfig()
+    config.engine.local_only = False  # exercises the cloud fallbacks too
     config.speech.backend = "auto"
     unhealthy = MagicMock(backend_id="faster-whisper")
     unhealthy.health.return_value = False
@@ -76,6 +77,7 @@ def test_auto_discovery_continues_when_health_check_raises() -> None:
     from openjarvis.speech._discovery import get_speech_backend
 
     config = JarvisConfig()
+    config.engine.local_only = False  # exercises the cloud fallbacks too
     config.speech.backend = "auto"
     broken = MagicMock(backend_id="faster-whisper")
     broken.health.side_effect = RuntimeError("model cannot load")

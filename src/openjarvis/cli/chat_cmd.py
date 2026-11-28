@@ -13,7 +13,13 @@ from rich.markup import escape
 
 from openjarvis.cli._runtime_panel import runtime_cli_options
 from openjarvis.cli._tool_names import resolve_tool_names
-from openjarvis.cli._voice_chat import VOICE_EXIT, VoiceSession, read_voice_input, speak
+from openjarvis.cli._voice_chat import (
+    VOICE_EXIT,
+    VoiceSession,
+    read_voice_input,
+    read_wake_input,
+    speak,
+)
 from openjarvis.core.config import load_config
 from openjarvis.core.events import EventBus
 from openjarvis.core.types import Message, Role
@@ -117,6 +123,16 @@ def _read_input(prompt: str = "You> ") -> Optional[str]:
     default=False,
     help="Enable voice I/O: mic input with silence detection + TTS response playback.",
 )
+@click.option(
+    "--wake",
+    "wake_mode",
+    is_flag=True,
+    default=False,
+    help=(
+        "Hands-free voice: listen for the wake word ([speech] wake_word, "
+        "default 'Hey K') instead of pressing Enter. Implies --voice."
+    ),
+)
 @runtime_cli_options
 def chat(
     engine_key: str | None,
@@ -127,6 +143,7 @@ def chat(
     system_prompt: str | None,
     persona_name: str | None,
     voice_mode: bool,
+    wake_mode: bool,
     num_ctx: int | None,
     num_gpu: int | None,
     skip_runtime_panel: bool,
@@ -150,6 +167,7 @@ def chat(
     read back via text-to-speech (kokoro local or OpenAI TTS).
     """
     console = Console(stderr=True)
+    voice_mode = voice_mode or wake_mode
 
     config = load_config()
     bus = EventBus(record_history=False)
@@ -349,12 +367,19 @@ def chat(
         voice_session.warm_up()
 
     # Print banner
-    voice_hint = (
-        "  [magenta]Voice mode ON[/magenta] — type normally, or press Enter "
-        "to speak; silence stops recording.\n"
-        if voice_mode
-        else ""
-    )
+    if wake_mode:
+        wake_phrase = (config.speech.wake_word or "Hey K").split(",")[0].strip()
+        voice_hint = (
+            f"  [magenta]Hands-free ON[/magenta] — say "
+            f"“{escape(wake_phrase)}” then your request; Ctrl-C to quit.\n"
+        )
+    elif voice_mode:
+        voice_hint = (
+            "  [magenta]Voice mode ON[/magenta] — type normally, or press Enter "
+            "to speak; silence stops recording.\n"
+        )
+    else:
+        voice_hint = ""
     console.print(
         f"[green bold]OpenJarvis Chat[/green bold]\n"
         f"  Engine: [cyan]{_safe_rich_label(engine_name)}[/cyan]  "
@@ -423,7 +448,8 @@ def chat(
 
         if voice_mode:
             assert voice_session is not None
-            result = read_voice_input(console, voice_session)
+            reader = read_wake_input if wake_mode else read_voice_input
+            result = reader(console, voice_session)
             if result is VOICE_EXIT:
                 console.print("\n[dim]Goodbye![/dim]")
                 break
@@ -484,6 +510,19 @@ def chat(
                     console.print(f"[bold]{role}:[/bold] {msg.content[:200]}")
             continue
 
+        if wake_mode:
+            from openjarvis.k.quick import quick_answer
+
+            instant = quick_answer(user_input)
+            if instant is not None:
+                # Clock questions don't need the model; skip seconds of
+                # inference on a small machine.
+                assert voice_session is not None
+                console.print(Markdown(instant))
+                speak(instant, console, voice_session)
+                voice_session.awaiting_follow_up = True
+                continue
+
         # Add user message
         history.append(Message(role=Role.USER, content=user_input))
 
@@ -521,6 +560,15 @@ def chat(
             except Exception:
                 logger.debug("Failed to inject memory context", exc_info=True)
 
+        # Hands-free: say a short "one moment" while the model works, so the
+        # user knows they were heard. Runs alongside generation.
+        thinking_ack = None
+        if wake_mode:
+            from openjarvis.cli._voice_chat import acknowledge_in_background
+
+            assert voice_session is not None
+            thinking_ack = acknowledge_in_background(console, voice_session)
+
         # Generate response even when optional memory context is unavailable.
         try:
             if agent is not None:
@@ -554,7 +602,17 @@ def chat(
             console.print()
             if voice_mode:
                 assert voice_session is not None
-                speak(content, console, voice_session)
+                spoken = content
+                if wake_mode:
+                    from openjarvis.cli._voice_chat import spoken_summary
+
+                    # Small local models sometimes ramble; long answers stay
+                    # on screen and only the start is read out.
+                    spoken = spoken_summary(content)
+                if thinking_ack is not None:
+                    thinking_ack.join(timeout=10)
+                speak(spoken, console, voice_session)
+                voice_session.awaiting_follow_up = wake_mode
 
             publish_completed_exchange(
                 bus,
