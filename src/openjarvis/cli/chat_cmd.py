@@ -560,6 +560,15 @@ def chat(
             except Exception:
                 logger.debug("Failed to inject memory context", exc_info=True)
 
+        # Hands-free: say a short "one moment" while the model works, so the
+        # user knows they were heard. Runs alongside generation.
+        thinking_ack = None
+        if wake_mode:
+            from openjarvis.cli._voice_chat import acknowledge_in_background
+
+            assert voice_session is not None
+            thinking_ack = acknowledge_in_background(console, voice_session)
+
         # Generate response even when optional memory context is unavailable.
         try:
             if agent is not None:
@@ -600,6 +609,8 @@ def chat(
                     # Small local models sometimes ramble; long answers stay
                     # on screen and only the start is read out.
                     spoken = spoken_summary(content)
+                if thinking_ack is not None:
+                    thinking_ack.join(timeout=10)
                 speak(spoken, console, voice_session)
                 voice_session.awaiting_follow_up = wake_mode
 

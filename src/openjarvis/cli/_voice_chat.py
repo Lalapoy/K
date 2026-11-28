@@ -72,6 +72,7 @@ class VoiceSession:
         # accepts a follow-up without the wake word.
         self.awaiting_follow_up = False
         self._wake_announced = False
+        self._last_ack = ""
 
     def _synthesize(
         self,
@@ -355,6 +356,40 @@ def speech_text(text: str) -> str:
     return re.sub(r"\s+", " ", joined).strip()
 
 
+# Said while the model works on a request, so the user knows they were heard.
+# Short, in character, and varied; never the same line twice in a row.
+THINKING_ACKS = (
+    "One moment, sir.",
+    "Let me look into that.",
+    "On it.",
+    "Give me a second.",
+    "Right away, sir.",
+    "Let me think.",
+    "Working on it.",
+)
+
+
+def pick_thinking_ack(previous: str = "") -> str:
+    import random
+
+    return random.choice([a for a in THINKING_ACKS if a != previous])
+
+
+def acknowledge_in_background(console: Any, session: VoiceSession) -> threading.Thread:
+    """Speak a short acknowledgement on a background thread and return it.
+
+    The caller joins the thread before speaking the real reply so the two
+    never overlap.
+    """
+    line = pick_thinking_ack(getattr(session, "_last_ack", ""))
+    session._last_ack = line
+    thread = threading.Thread(
+        target=speak, args=(line, console, session), name="voice-ack", daemon=True
+    )
+    thread.start()
+    return thread
+
+
 def spoken_summary(text: str, max_sentences: int = 2) -> str:
     """The first ``max_sentences`` of a reply, noting when the rest is on screen."""
     sentences = [s for s in _SENTENCE_BREAK.split(speech_text(text)) if s]
@@ -600,6 +635,8 @@ __all__ = [
     "read_wake_input",
     "record_voice",
     "speak",
+    "THINKING_ACKS",
+    "acknowledge_in_background",
     "speech_text",
     "spoken_summary",
 ]

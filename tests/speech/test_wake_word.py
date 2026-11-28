@@ -445,3 +445,15 @@ def test_bare_k_wakes_at_the_start(heard, command):
 )
 def test_bare_k_does_not_misfire(heard):
     assert match_wake_phrase(heard, _default_wake()) is None
+
+
+def test_thinking_ack_is_spoken_and_varies(monkeypatch):
+    from openjarvis.cli._voice_chat import THINKING_ACKS, acknowledge_in_background
+
+    session = VoiceSession(config=SimpleNamespace(speech=_Speech()))
+    spoken = []
+    monkeypatch.setattr(_voice_chat, "speak", lambda text, *a: spoken.append(text))
+    for _ in range(6):
+        acknowledge_in_background(_Console(), session).join()
+    assert all(line in THINKING_ACKS for line in spoken)
+    assert all(a != b for a, b in zip(spoken, spoken[1:]))
