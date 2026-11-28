@@ -1,6 +1,6 @@
 # Talking to K
 
-K listens for **"Hey K"** (or "Okay K"), does what you ask, and answers out
+K listens for **"Hey K"** (or "Okay K", "Hi K", "Hello K", "Good morning K" and similar greetings), does what you ask, and answers out
 loud in a British female voice. Everything runs on your Mac: speech-to-text is
 faster-whisper, the voice is Kokoro (`bf_emma`), and the brain is whatever
 model OpenJarvis is set up with (Ollama by default).
@@ -72,7 +72,7 @@ In `~/.openjarvis/config.toml`:
 
 ```toml
 [speech]
-wake_word = "Hey K, Okay K"   # comma-separated; any phrase works, e.g. "Hey Jarvis"
+wake_word = "Hey K, Hello K, Good morning K"   # comma-separated; any phrase works
 wake_ack = "Yes, sir?"        # said when you only say the wake word ("" for silence)
 follow_up_seconds = 6.0       # 0 turns follow-ups off
 model = "base"                # Whisper size; "small" is more accurate but slower

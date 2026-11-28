@@ -46,4 +46,35 @@ def quick_answer(
     return None
 
 
-__all__ = ["quick_answer"]
+_GREETING_WORDS = frozenset({"hi", "hello", "yo", "morning", "good"})
+
+
+def _part_of_day(hour: int) -> str:
+    if 5 <= hour < 12:
+        return "morning"
+    if 12 <= hour < 18:
+        return "afternoon"
+    return "evening"
+
+
+def greeting_reply(
+    phrase: str, now: Callable[[], datetime] = datetime.now
+) -> Optional[str]:
+    """K's reply when a wake phrase is a greeting said on its own.
+
+    ``phrase`` is the matched wake phrase ("good morning k"). Returns None for
+    plain wake phrases such as "hey k", which get the usual acknowledgement.
+    """
+    words = phrase.lower().split()
+    if not words or words[0] not in _GREETING_WORDS:
+        return None
+    actual = _part_of_day(now().hour)
+    said = next((w for w in words if w in {"morning", "afternoon", "evening"}), "")
+    if said and said != actual:
+        return f"Good {actual}, sir, though I admire the optimism. What can I do?"
+    if said or words[0] == "good":
+        return f"Good {actual}, sir. What can I do for you?"
+    return "Hello, sir. What can I do for you?"
+
+
+__all__ = ["greeting_reply", "quick_answer"]

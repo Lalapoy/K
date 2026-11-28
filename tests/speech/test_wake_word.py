@@ -373,3 +373,58 @@ def test_spoken_summary_caps_rambling():
     assert spoken_summary(long) == (
         "Actually it's complicated. Tokyo is the capital. The rest is on screen."
     )
+
+
+def _default_wake():
+    from openjarvis.core.config import SpeechConfig
+
+    return SpeechConfig().wake_word
+
+
+@pytest.mark.parametrize(
+    ("heard", "phrase", "command"),
+    [
+        ("Hello K, what's the weather?", "hello k", "what's the weather?"),
+        ("Good morning, K.", "good morning k", ""),
+        ("Morning K", "morning k", ""),
+        ("Hi, Kay.", "hi k", ""),
+        ("Yo K, play music", "yo k", "play music"),
+        ("Good evening K", "good evening k", ""),
+    ],
+)
+def test_greetings_wake_k(heard, phrase, command):
+    match = match_wake_phrase(heard, _default_wake())
+    assert match is not None
+    assert (match.phrase, match.command) == (phrase, command)
+
+
+@pytest.mark.parametrize("heard", ["Hello there", "Good morning everyone", "Hi."])
+def test_greetings_without_k_do_not_wake(heard):
+    assert match_wake_phrase(heard, _default_wake()) is None
+
+
+def test_greeting_replies_are_time_aware():
+    from datetime import datetime
+
+    from openjarvis.k.quick import greeting_reply
+
+    nine_am = lambda: datetime(2026, 11, 28, 9, 0)  # noqa: E731
+    nine_pm = lambda: datetime(2026, 11, 28, 21, 0)  # noqa: E731
+    assert greeting_reply("good morning k", nine_am) == (
+        "Good morning, sir. What can I do for you?"
+    )
+    assert "Good evening" in greeting_reply("good morning k", nine_pm)
+    assert "optimism" in greeting_reply("good morning k", nine_pm)
+    assert greeting_reply("hello k", nine_am).startswith("Hello, sir")
+    assert greeting_reply("hey k", nine_am) is None
+
+
+def test_greeting_alone_is_greeted_back(monkeypatch):
+    session, _, spoken = _session(
+        monkeypatch,
+        heard=["Hello K.", "What's on today?"],
+        utterances=[b"hello", b"command"],
+    )
+    session._config.speech.wake_word = _default_wake()
+    assert read_wake_input(_Console(), session) == "What's on today?"
+    assert spoken[0].startswith(("Hello, sir", "Good"))

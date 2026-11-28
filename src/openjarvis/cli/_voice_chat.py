@@ -565,9 +565,13 @@ def read_wake_input(console: Any, session: VoiceSession) -> Optional[str] | obje
                 return match.command
             break
 
-        # Wake word on its own: acknowledge, then take the command.
-        if wake_ack:
-            speak(wake_ack, console, session)
+        # Wake word on its own: acknowledge (greet back if it was a
+        # greeting), then take the command.
+        from openjarvis.k.quick import greeting_reply
+
+        reply = greeting_reply(match.phrase) or wake_ack
+        if reply:
+            speak(reply, console, session)
         console.print("[dim cyan]Listening…[/dim cyan]")
         audio = record_utterance(wait_seconds=6.0, max_seconds=30.0)
         if audio is None:

@@ -24,6 +24,10 @@ _SOUNDS_LIKE: dict[str, frozenset[str]] = {
     "hi": frozenset({"hi", "hey", "hay", "hei"}),
     "okay": frozenset({"okay", "ok"}),
     "ok": frozenset({"okay", "ok"}),
+    "hello": frozenset({"hello", "hallo", "hullo", "hiya"}),
+    "yo": frozenset({"yo", "yeah"}),
+    "morning": frozenset({"morning", "mornin"}),
+    "evening": frozenset({"evening", "evenin"}),
     "jarvis": frozenset({"jarvis", "jervis", "travis", "javis"}),
 }
 
@@ -83,14 +87,24 @@ def match_wake_phrase(
     for start in range(len(words)):
         if leading > _MAX_LEADING_WORDS:
             break
+        # Among phrases that match here, prefer the longest, then the one with
+        # the most exact spellings, so "Hi, Kay" is "hi k" rather than the
+        # sound-alike "hey k" (the reply to a greeting depends on which).
+        best = None
         for phrase in parsed:
             window = words[start : start + len(phrase)]
             if len(window) == len(phrase) and all(
                 _same_word(m.group(), w) for m, w in zip(window, phrase)
             ):
-                rest = transcript[window[-1].end() :]
-                command = _LEADING_JUNK.sub("", rest).strip()
-                return WakeMatch(phrase=" ".join(phrase), command=command)
+                exact = sum(m.group() == w for m, w in zip(window, phrase))
+                score = (len(phrase), exact)
+                if best is None or score > best[0]:
+                    best = (score, phrase, window)
+        if best is not None:
+            _, phrase, window = best
+            rest = transcript[window[-1].end() :]
+            command = _LEADING_JUNK.sub("", rest).strip()
+            return WakeMatch(phrase=" ".join(phrase), command=command)
         if words[start].group() not in _FILLERS:
             leading += 1
     return None

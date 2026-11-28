@@ -1649,7 +1649,10 @@ class SpeechConfig:
     # ("Hey K, what's the weather?"). ``wake_ack`` is spoken when the phrase is
     # said on its own. After each spoken reply the mic stays open for
     # ``follow_up_seconds`` so a follow-up question needs no wake word.
-    wake_word: str = "Hey K, Okay K"
+    wake_word: str = (
+        "Hey K, Okay K, Hi K, Hello K, Yo K, Morning K, Good morning K, "
+        "Good afternoon K, Good evening K"
+    )
     wake_ack: str = "Yes, sir?"
     follow_up_seconds: float = 6.0
 
