@@ -5,13 +5,29 @@ loud in a British voice. Everything runs on your Mac: speech-to-text is
 faster-whisper, the voice is Kokoro (`bm_george`), and the brain is whatever
 model OpenJarvis is set up with (Ollama by default).
 
+## Free by default: local only
+
+K ships with `[engine] local_only = true`. It never calls a cloud model or a
+cloud speech service, even if API keys are set: the brain is a local Ollama
+model, hearing is faster-whisper and the voice is Kokoro, so it costs nothing
+to run. A good starting model on an Apple Silicon Mac is `qwen3:8b`
+(`ollama pull qwen3:8b`); `llama3.1:8b` also works.
+
+To allow cloud models or voices later, add this to `~/.openjarvis/config.toml`:
+
+```toml
+[engine]
+local_only = false
+```
+
 ## One-time setup (Mac)
 
 ```bash
 brew install espeak-ng                    # Kokoro pronunciation for unusual words
 cd ~/path/to/K
 uv sync --extra speech --extra voice      # or: pip install -e '.[speech,voice]'
-jarvis init                               # pick a model if you haven't yet
+brew install ollama && ollama pull qwen3:8b  # free local brain
+jarvis init                               # pick that model if you haven't yet
 ```
 
 The first run downloads the Whisper and Kokoro models (a few hundred MB). macOS

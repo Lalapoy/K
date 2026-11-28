@@ -246,3 +246,45 @@ def test_persona_keeps_user_edits(tmp_path):
     soul.write_text("You are K but grumpier.")
     assert ensure_k_persona(soul) is False
     assert soul.read_text() == "You are K but grumpier."
+
+
+# ---------------------------------------------------------------- local only
+
+
+def test_local_only_tts_skips_cloud_backends(monkeypatch):
+    from openjarvis.core.registry import TTSRegistry
+    from openjarvis.speech import _tts_discovery
+
+    tried = []
+
+    class _Fake:
+        def __init__(self, key):
+            self.key = key
+
+        def health(self):
+            tried.append(self.key)
+            return self.key != "kokoro"  # kokoro "not installed"
+
+    monkeypatch.setattr(TTSRegistry, "contains", lambda key: True)
+    monkeypatch.setattr(TTSRegistry, "get", lambda key: lambda: _Fake(key))
+
+    assert _tts_discovery.get_tts_backend("openai_tts", local_only=True) is None
+    assert tried == ["kokoro"]
+    assert _tts_discovery.get_tts_backend("openai_tts").key == "openai_tts"
+
+
+def test_local_only_stt_uses_only_whisper(monkeypatch):
+    from openjarvis.core.config import JarvisConfig
+    from openjarvis.speech import _discovery
+
+    created = []
+
+    def fake_create(key, config):
+        created.append(key)
+        return None
+
+    monkeypatch.setattr(_discovery, "_create_backend", fake_create)
+    config = JarvisConfig()
+    config.speech.backend = "openai"  # cloud backend named in config
+    assert _discovery.get_speech_backend(config) is None
+    assert created == ["faster-whisper"]

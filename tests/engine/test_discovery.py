@@ -232,6 +232,7 @@ class TestGetEngine:
             is_cloud = True
 
         cfg = JarvisConfig()
+        cfg.engine.local_only = False  # this test crosses into a cloud engine
         cfg.engine.default = "bad-local"
 
         def _make(k, c):  # noqa: ANN001
@@ -248,6 +249,40 @@ class TestGetEngine:
         assert result is not None
         assert result[0] == "cloud-only"
         assert "across the local/cloud boundary" in caplog.text
+
+    def test_local_only_never_falls_back_to_cloud(self) -> None:
+        _reg("bad-local", "bad-local")
+        _reg("cloud-only", "cloud-only")
+
+        class _Cloud(_FakeEngine):
+            is_cloud = True
+
+        cfg = JarvisConfig()
+        assert cfg.engine.local_only is True  # K's default: no paid calls
+        cfg.engine.default = "bad-local"
+
+        def _make(k, c):  # noqa: ANN001
+            if k == "bad-local":
+                return _FakeEngine(healthy=False)
+            return _Cloud(healthy=(k == "cloud-only"))
+
+        with mock.patch(
+            "openjarvis.engine._discovery._make_engine",
+            side_effect=_make,
+        ):
+            assert get_engine(cfg) is None
+            assert "cloud-only" not in dict(discover_engines(cfg))
+
+    def test_local_only_refuses_explicit_cloud_engine(self, caplog) -> None:
+        cls = type("PaidCloud", (_FakeEngine,), {"engine_id": "paid", "is_cloud": True})
+        EngineRegistry.register_value("paid-cloud", cls)
+        cfg = JarvisConfig()
+
+        assert get_engine(cfg, engine_key="paid-cloud") is None
+        assert "local_only" in caplog.text
+
+        cfg.engine.local_only = False
+        assert get_engine(cfg, engine_key="paid-cloud")[0] == "paid-cloud"
 
     def test_skips_engine_that_cannot_serve_model(self) -> None:
         """#532: a healthy engine that can't serve the requested model is

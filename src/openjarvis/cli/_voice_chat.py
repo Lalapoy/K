@@ -140,6 +140,12 @@ class VoiceSession:
         config = self._config if self._config is not None else load_config()
         return (getattr(config.speech, "language", "") or "").strip() or None
 
+    def _local_only(self) -> bool:
+        from openjarvis.core.config import load_config
+
+        config = self._config if self._config is not None else load_config()
+        return bool(getattr(getattr(config, "engine", None), "local_only", False))
+
     def get_wake_settings(self) -> tuple[str, str, float]:
         """Return configured ``(wake_word, wake_ack, follow_up_seconds)``."""
         from openjarvis.core.config import load_config
@@ -162,7 +168,9 @@ class VoiceSession:
 
             preferred, _, _ = self.get_voice_preferences()
             self._tts_backend = get_tts_backend(
-                preferred, attempted=self._tts_attempted
+                preferred,
+                attempted=self._tts_attempted,
+                local_only=self._local_only(),
             )
             return self._tts_backend
 

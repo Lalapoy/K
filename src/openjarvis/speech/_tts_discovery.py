@@ -20,6 +20,10 @@ logger = logging.getLogger(__name__)
 # Priority order: local first, then cloud.
 TTS_BACKEND_ORDER = ("kokoro", "openai_tts", "cartesia", "elevenlabs")
 
+# Backends that run on this machine; the only ones allowed with
+# ``[engine] local_only``.
+LOCAL_TTS_BACKENDS = frozenset({"kokoro"})
+
 # Voice IDs are backend-specific and NOT portable. ``speech.voice_id`` applies
 # only to ``speech.tts_backend``; if synthesis falls back to another backend we
 # use that backend's own default rather than passing an unrecognized ID through.
@@ -40,11 +44,13 @@ def get_tts_backend(
     preferred: str = "",
     *,
     attempted: Optional[set[str]] = None,
+    local_only: bool = False,
 ) -> Optional[Any]:
     """Return the first healthy TTS backend, preferring *preferred*.
 
     ``attempted`` lets a caller carry state across calls so a backend that
-    already failed is not retried; it is mutated in place.
+    already failed is not retried; it is mutated in place. ``local_only``
+    skips cloud backends.
     """
     # Import triggers built-in backend registration only when voice output is
     # actually requested.
@@ -55,6 +61,8 @@ def get_tts_backend(
 
     for key in dict.fromkeys((preferred, *TTS_BACKEND_ORDER)):
         if not key or key in seen:
+            continue
+        if local_only and key not in LOCAL_TTS_BACKENDS:
             continue
         seen.add(key)
         if not TTSRegistry.contains(key):
@@ -81,6 +89,7 @@ def voice_preferences(config: "JarvisConfig") -> tuple[str, str, float]:
 
 __all__ = [
     "BACKEND_DEFAULT_VOICE",
+    "LOCAL_TTS_BACKENDS",
     "TTS_BACKEND_ORDER",
     "default_voice_for",
     "get_tts_backend",

@@ -478,6 +478,11 @@ class EngineConfig:
     """Inference engine settings with nested per-engine configs."""
 
     default: str = "ollama"
+    # K: never call a paid/cloud service. Cloud model engines (OpenAI,
+    # Anthropic, OpenRouter, LiteLLM, NIM...) and cloud speech backends are
+    # skipped, so everything runs on this machine at no cost. Set
+    # ``local_only = false`` under ``[engine]`` to allow them again.
+    local_only: bool = True
     ollama: OllamaEngineConfig = field(default_factory=OllamaEngineConfig)
     vllm: VLLMEngineConfig = field(default_factory=VLLMEngineConfig)
     sglang: SGLangEngineConfig = field(default_factory=SGLangEngineConfig)
