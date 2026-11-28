@@ -99,3 +99,17 @@ def test_send_x_the_message_form(linked):
     assert "Say yes" in reply.text and linked == []
     messaging.handle("yes")
     assert linked == [("6281@s.whatsapp.net", "hi")]
+
+
+def test_read_them_in_full_rereads_last_batch(linked):
+    messaging.handle("any new whatsapp messages")
+    assert "Alex says lunch?" in messaging.handle("but in full please").text
+
+
+def test_did_x_message_me(linked):
+    assert "lunch?" in messaging.handle("did Alex perhaps send a message?").text
+    assert "nothing from" in messaging.handle("did Zed send me anything").text
+
+
+def test_unhandled_message_talk_never_reaches_model(linked):
+    assert "make up" in messaging.handle("what do my messages say about the weekend").text

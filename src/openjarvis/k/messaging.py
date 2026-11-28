@@ -42,6 +42,21 @@ class _Pending:
 
 
 _pending: Optional[_Pending] = None
+_last_read: list[str] = []  # full text of the messages K last read aloud
+_MENTIONS = re.compile(
+    r"\b(?:whats ?app|e-?mails?|inbox|gmail|my (?:new )?(?:messages|texts)|new (?:messages|texts))\b", re.I
+)
+_READ_AGAIN = re.compile(
+    r"^(?:(?:do |could you |can you )?(?:please )?read (?:them|it|that|those|the (?:message|messages))"
+    r"(?: out)?(?: to me| for me)?(?: in full| again| properly)?|in full|"
+    r"(?:read|say) (?:it|that|them) again|(?:but )?in full(?: please)?)$",
+    re.I,
+)
+_DID_SEND = re.compile(
+    r"^(?:did|has|have|had)\s+(?P<who>[a-z][a-z' .-]{1,40}?)\s+"
+    r"(?:perhaps |just |ever )?(?:send|sent|message|messaged|text|texted|write|wrote|say|said|reply|replied)\b",
+    re.I,
+)
 
 
 def _clean(text: str) -> str:
@@ -128,9 +143,11 @@ def _read_whatsapp() -> Reply:
     if total == 0:
         return Reply("No new WhatsApp messages since I started listening, sir.")
     parts = []
+    _last_read[:] = []
     for m in msgs:
         who = "a group" if m.group else m.name
         parts.append(f"{who} says {m.text[:140]}")
+        _last_read.append(f"{who} says {m.text}")
     more = f" Plus {total - len(msgs)} more." if total > len(msgs) else ""
     word = "message" if total == 1 else "messages"
     return Reply(f"{total} new WhatsApp {word}, sir. " + "; ".join(parts) + "." + more)
@@ -212,6 +229,18 @@ def handle(text: str, now: Callable[[], float] = time.time) -> Optional[Reply]:
             return _execute(pending)
         return Reply("Cancelled. Nothing was sent.")
 
+    if _last_read and _READ_AGAIN.match(low):
+        return Reply(" ".join(_last_read))
+    match = _DID_SEND.match(low)
+    if match and whatsapp.is_linked():
+        found = whatsapp.from_sender(match["who"].strip())
+        if not found:
+            return Reply(
+                f"I have nothing from {match['who'].strip()}, sir. I only see messages "
+                "that arrive while my listener is running."
+            )
+        _last_read[:] = [f"{m.name} says {m.text}" for m in found]
+        return Reply(f"{found[0].name} said: {found[0].text}")
     match = _SEND_EMAIL.match(cleaned)
     if match:
         return _prepare_email(
@@ -224,6 +253,13 @@ def handle(text: str, now: Callable[[], float] = time.time) -> Optional[Reply]:
         return _prepare_whatsapp(match["who"].strip(), match["body"].strip())
     if _is_wa_check(low):
         return _read_whatsapp()
+    if _MENTIONS.search(low):
+        # Never let the small model guess at what Owen's messages say.
+        return Reply(
+            "I can't tell what you want done with your messages, sir. Say 'any new "
+            "WhatsApp messages', 'any new emails', or 'text Alex saying hi'. I don't "
+            "make up message contents."
+        )
     return None
 
 
