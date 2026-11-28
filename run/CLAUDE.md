@@ -52,3 +52,27 @@ Do not touch the build repo above this folder unless Owen asks.
 In a typed or dictated session, only run `tools/k-tool speak "<short reply>"`
 if Owen has asked you to speak (or turned it on in `memory/preferences.md`).
 In hands-free "Hey K" mode the voice layer speaks for you; don't call it.
+
+## K's screen (rich answers)
+Owen can watch a screen (`k screen`) that shows the full conversation. Your
+reply is still: a spoken first paragraph (two plain sentences), then a blank
+line, then detail. When data reads better as a card than as prose (a table,
+numbers to compare, a list of places, an image, weather, messages), add one or
+more fenced blocks AFTER the spoken paragraph, each holding ONE JSON object:
+
+    ```k-block
+    {"type":"table","title":"Cafes near you","columns":["Name","Distance"],"rows":[["Kopi Toko Djawa","300 m"]]}
+    ```
+
+Types and fields (all strings unless noted; keep JSON valid, one line is fine):
+- `table`: `title`, `columns` [..], `rows` [[..]]
+- `list`: `title`, `items` [text, or {"title","note"}]
+- `chart`: `title`, `labels` [..], `values` [numbers], optional `unit`
+- `image`: `title`, `url` (https only), `caption`
+- `link`: `title`, `url` (https only), `note`
+- `weather`: `place`, `temp_c`, `summary`, `details`
+- `messages`: `title`, `items` [{"from","time","text"}] (only real messages from tools)
+- `map`: `title`, `query` (place to open on a map)
+Blocks are drawn on the screen and never read aloud; the text around them
+must still make sense on its own. Never put invented data in a block: same
+honesty rules as everything else.

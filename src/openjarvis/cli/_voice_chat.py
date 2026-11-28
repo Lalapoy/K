@@ -282,6 +282,16 @@ def record_voice(
 
 def speak(text: str, console: Any, session: VoiceSession | None = None) -> None:
     """Synthesize and play text, reusing a healthy backend for the session."""
+    from openjarvis.k import screen as k_screen
+
+    k_screen.state_event("speaking")
+    try:
+        _speak(text, console, session)
+    finally:
+        k_screen.state_event("idle")
+
+
+def _speak(text: str, console: Any, session: VoiceSession | None = None) -> None:
     from openjarvis.speech.voice_io import play_wav
 
     active_session = session or VoiceSession()
@@ -562,6 +572,9 @@ def read_wake_input(console: Any, session: VoiceSession) -> Optional[str] | obje
             session.awaiting_follow_up = False
             if follow_up_seconds > 0:
                 console.print("[dim cyan]Listening for a follow-up…[/dim cyan]")
+                from openjarvis.k import screen as k_screen
+
+                k_screen.state_event("listening")
                 audio = record_utterance(wait_seconds=follow_up_seconds)
                 if audio is not None:
                     text = _transcribe(console, session, audio)
@@ -611,6 +624,9 @@ def read_wake_input(console: Any, session: VoiceSession) -> Optional[str] | obje
         if reply:
             speak(reply, console, session)
         console.print("[dim cyan]Listening…[/dim cyan]")
+        from openjarvis.k import screen as k_screen
+
+        k_screen.state_event("listening")
         audio = record_utterance(wait_seconds=6.0, max_seconds=30.0)
         if audio is None:
             console.print("[dim]Nothing heard.[/dim]")
