@@ -34,7 +34,14 @@ def build_plist(
     path = ":".join(
         ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin"]
     )
-    env = {"PATH": path, "PYTHONUNBUFFERED": "1", "JARVIS_SKIP_MODEL_PICK": "1"}
+    env = {
+        "PATH": path,
+        "PYTHONUNBUFFERED": "1",
+        "JARVIS_SKIP_MODEL_PICK": "1",
+        # Voice turns are short; a 4k context keeps the local model ~1 GB
+        # smaller, which matters on an 8 GB Mac.
+        "JARVIS_NUM_CTX": os.environ.get("JARVIS_NUM_CTX", "4096"),
+    }
     if os.environ.get("OPENJARVIS_HOME"):
         env["OPENJARVIS_HOME"] = os.environ["OPENJARVIS_HOME"]
     log = str(log_path(home))

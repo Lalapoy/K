@@ -85,7 +85,9 @@ def record_utterance(
     *,
     sample_rate: int = _SAMPLE_RATE,
     silence_threshold: int = _SILENCE_THRESHOLD,
-    silence_seconds: float = _SILENCE_SECONDS,
+    # Shorter than push-to-talk's 1.5 s: in hands-free mode every extra
+    # moment of trailing silence is a moment before K starts answering.
+    silence_seconds: float = 0.8,
     wait_seconds: float = 10.0,
     max_seconds: float = 15.0,
     preroll_seconds: float = 0.5,

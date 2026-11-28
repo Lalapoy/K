@@ -326,3 +326,21 @@ def test_speech_text_never_reads_reasoning_aloud():
         "Paris, sir."
     )
     assert speech_text("Okay, the user is asking...\n</think>\n\nParis.") == "Paris."
+
+
+def test_login_agent_uses_small_context(tmp_path, monkeypatch):
+    from openjarvis.k.launch_agent import build_plist
+
+    monkeypatch.delenv("JARVIS_NUM_CTX", raising=False)
+    assert build_plist(home=tmp_path)["EnvironmentVariables"]["JARVIS_NUM_CTX"] == (
+        "4096"
+    )
+
+
+def test_persona_upgrades_v2(tmp_path):
+    from openjarvis.k.persona import _K_SOUL_V2
+
+    soul = tmp_path / "SOUL.md"
+    soul.write_text(_K_SOUL_V2)
+    assert ensure_k_persona(soul) is True
+    assert soul.read_text() == K_SOUL
