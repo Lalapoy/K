@@ -26,6 +26,12 @@ const phone = (arg("--phone") || "").replace(/\D/g, "");
 const { state, saveCreds } = await useMultiFileAuthState(authDir);
 const { version } = await fetchLatestBaileysVersion().catch(() => ({}));
 let sock = null;
+const sentIds = new Set(); // ids of messages K sent, so they aren't read back
+const bare = (j) => (j || "").replace(/:\d+@/, "@");
+const isSelfChat = (jid) => {
+  const mine = [sock?.user?.id, sock?.user?.lid].filter(Boolean).map(bare);
+  return mine.includes(bare(jid));
+};
 let pairingRequested = false;
 
 function start() {
@@ -69,7 +75,10 @@ function start() {
   sock.ev.on("messages.upsert", ({ messages, type }) => {
     if (type !== "notify") return;
     for (const m of messages) {
-      if (!m.message || m.key.fromMe) continue;
+      if (!m.message) continue;
+      // Skip our own sends, but keep what Owen types to himself on his phone
+      // ("Message yourself"), which arrives as fromMe in his own chat.
+      if (m.key.fromMe && (sentIds.has(m.key.id) || !isSelfChat(m.key.remoteJid))) continue;
       const text =
         m.message.conversation || m.message.extendedTextMessage?.text || "";
       if (!text) continue;
@@ -77,7 +86,7 @@ function start() {
         type: "message",
         jid: m.key.remoteJid || "",
         sender: m.key.participant || m.key.remoteJid || "",
-        name: m.pushName || "",
+        name: m.key.fromMe ? "You" : m.pushName || "",
         text,
         id: m.key.id || "",
         ts: Number(m.messageTimestamp) || Math.floor(Date.now() / 1000),
@@ -97,7 +106,8 @@ readline.createInterface({ input: process.stdin }).on("line", async (line) => {
   if (cmd.type !== "send") return;
   try {
     if (!sock?.user) throw new Error("not connected");
-    await sock.sendMessage(cmd.jid, { text: cmd.text });
+    const sent = await sock.sendMessage(cmd.jid, { text: cmd.text });
+    if (sent?.key?.id) sentIds.add(sent.key.id);
     emit({ type: "sent", id: cmd.id });
   } catch (e) {
     emit({ type: "send_failed", id: cmd.id, message: String(e.message || e) });

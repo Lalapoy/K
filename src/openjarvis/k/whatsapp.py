@@ -80,11 +80,11 @@ def record_message(event: dict) -> None:
             (event.get("id") or uuid.uuid4().hex, jid, sender, name,
              event.get("text", ""), int(event.get("ts") or time.time())),
         )
-        if name and not jid.endswith("@g.us"):
+        if name and name != "You" and not jid.endswith("@g.us"):
             conn.execute(
                 "INSERT OR REPLACE INTO contacts (jid, name) VALUES (?,?)", (jid, name)
             )
-        if name and sender and sender != jid:
+        if name and name != "You" and sender and sender != jid:
             conn.execute(
                 "INSERT OR REPLACE INTO contacts (jid, name) VALUES (?,?)",
                 (sender, name),
