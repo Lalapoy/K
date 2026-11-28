@@ -1625,6 +1625,18 @@ class OperatorsConfig:
 
 
 @dataclass(slots=True)
+class KConfig:
+    """K's own settings (``[k]`` in config.toml)."""
+
+    # Where "near me" means: a neighbourhood, address or city. Looked up once
+    # with OpenStreetMap, e.g. "Tampines, Singapore".
+    location: str = "Singapore"
+    # Answer "restaurants near me" / "search the web for..." with live,
+    # free lookups (OpenStreetMap, web search) before asking the model.
+    lookups: bool = True
+
+
+@dataclass(slots=True)
 class SpeechConfig:
     """Speech-to-text settings."""
 
@@ -1817,6 +1829,7 @@ class JarvisConfig:
     a2a: A2AConfig = field(default_factory=A2AConfig)
     operators: OperatorsConfig = field(default_factory=OperatorsConfig)
     speech: SpeechConfig = field(default_factory=SpeechConfig)
+    k: KConfig = field(default_factory=KConfig)
     optimize: OptimizeConfig = field(default_factory=OptimizeConfig)
     agent_manager: AgentManagerConfig = field(default_factory=AgentManagerConfig)
     memory_files: MemoryFilesConfig = field(default_factory=MemoryFilesConfig)
@@ -2147,6 +2160,7 @@ def load_config(path: Optional[Path] = None) -> JarvisConfig:
             "a2a",
             "operators",
             "speech",
+            "k",
             "optimize",
             "agent_manager",
             "digest",

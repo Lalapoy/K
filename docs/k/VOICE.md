@@ -96,3 +96,25 @@ dedicated wake-word model (openWakeWord) is the next step.
 
 Reply text is cleaned before it is spoken: Markdown symbols are dropped and
 code blocks or links are replaced with "on screen".
+
+## Web search and nearby places
+
+K answers these with free, keyless services before asking the model:
+
+- "Restaurants near me", "find a pharmacy", "nearest MRT station",
+  "good sushi in Tampines": OpenStreetMap (Nominatim + Overpass). A plain
+  "what's nearby" is read straight from the map, closest first. "Best" or
+  "good" also pulls web results, since the map has no reviews, and the model
+  picks one to three in two sentences.
+- "Search the web for ...", "look up ...", "latest news on ...": the built-in
+  `web_search` tool (You.com's free keyless tier, falling back to DuckDuckGo).
+
+Set where "near me" means in `~/.openjarvis/config.toml`:
+
+```toml
+[k]
+location = "Tampines, Singapore"   # default "Singapore"
+lookups = true                     # false turns live lookups off
+```
+
+The `nearby_places` tool is also available to tool-calling agents.

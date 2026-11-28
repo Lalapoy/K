@@ -523,8 +523,41 @@ def chat(
                 voice_session.awaiting_follow_up = True
                 continue
 
+        # K: live lookups (nearby places, web search) for obvious requests,
+        # because a small local model can't be relied on to call tools.
+        thinking_ack = None
+        model_input = user_input
+        lookup_result = None
+        if getattr(config.k, "lookups", False):
+            from openjarvis.k.lookup import parse_places, parse_web
+
+            if parse_web(user_input) or parse_places(user_input):
+                from openjarvis.k.lookup import lookup
+
+                if wake_mode:
+                    from openjarvis.cli._voice_chat import acknowledge_in_background
+
+                    assert voice_session is not None
+                    thinking_ack = acknowledge_in_background(console, voice_session)
+                with console.status("[dim]Looking that up...[/dim]"):
+                    try:
+                        lookup_result = lookup(user_input, config.k.location)
+                    except Exception:
+                        logger.debug("K lookup failed", exc_info=True)
+        if lookup_result is not None and lookup_result.answer:
+            console.print(Markdown(lookup_result.answer))
+            if voice_mode:
+                assert voice_session is not None
+                if thinking_ack is not None:
+                    thinking_ack.join(timeout=10)
+                speak(lookup_result.answer, console, voice_session)
+                voice_session.awaiting_follow_up = wake_mode
+            continue
+        if lookup_result is not None and lookup_result.context:
+            model_input = f"{user_input}\n\n{lookup_result.context}"
+
         # Add user message
-        history.append(Message(role=Role.USER, content=user_input))
+        history.append(Message(role=Role.USER, content=model_input))
 
         generation_history = history
         agent_context_message = None
@@ -562,8 +595,7 @@ def chat(
 
         # Hands-free: say a short "one moment" while the model works, so the
         # user knows they were heard. Runs alongside generation.
-        thinking_ack = None
-        if wake_mode:
+        if wake_mode and thinking_ack is None:
             from openjarvis.cli._voice_chat import acknowledge_in_background
 
             assert voice_session is not None
@@ -580,7 +612,7 @@ def chat(
                 for msg in history[:-1]:
                     if msg.role != Role.SYSTEM:
                         agent_context.conversation.add(msg)
-                response = agent.run(user_input, context=agent_context)
+                response = agent.run(model_input, context=agent_context)
                 content = (
                     response.content if hasattr(response, "content") else str(response)
                 )

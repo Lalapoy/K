@@ -20,6 +20,7 @@ _BUILTIN_TOOL_MODULES = (
     "file_read",
     "web_search",
     "weather",
+    "nearby_places",
     "fx_macro",
     "code_interpreter",
     "code_interpreter_docker",
