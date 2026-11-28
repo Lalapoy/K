@@ -310,3 +310,12 @@ def test_default_voice_is_british_female():
 
     assert SpeechConfig().voice_id == "bf_emma"
     assert default_voice_for("kokoro") == "bf_emma"
+
+
+def test_persona_upgrades_previous_k_version(tmp_path):
+    from openjarvis.k.persona import _K_SOUL_V1
+
+    soul = tmp_path / "SOUL.md"
+    soul.write_text(_K_SOUL_V1)
+    assert ensure_k_persona(soul) is True
+    assert soul.read_text() == K_SOUL
