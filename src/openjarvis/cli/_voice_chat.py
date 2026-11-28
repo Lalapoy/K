@@ -549,7 +549,10 @@ def read_wake_input(console: Any, session: VoiceSession) -> Optional[str] | obje
             session._wake_announced = True
 
         while True:
-            audio = record_utterance(wait_seconds=10.0)
+            # A longer end-of-speech pause than for commands, so the natural
+            # pause in "Good morning K, what time is it?" doesn't cut the
+            # question off (the mic is closed while transcribing).
+            audio = record_utterance(wait_seconds=10.0, silence_seconds=1.3)
             if audio is None:
                 continue
             text = _transcribe(console, session, audio)
@@ -564,15 +567,6 @@ def read_wake_input(console: Any, session: VoiceSession) -> Optional[str] | obje
                 )
                 return match.command
             break
-
-        # A natural pause after "Good morning K," can end the recording
-        # before the question; give the rest of the sentence a moment.
-        audio = record_utterance(wait_seconds=1.0, max_seconds=30.0)
-        if audio is not None:
-            text = _transcribe(console, session, audio)
-            if is_meaningful_command(text):
-                console.print(f"[bold]You (voice):[/bold] {_terminal_safe_text(text)}")
-                return text
 
         # Wake word on its own: acknowledge (greet back if it was a
         # greeting), then take the command.
