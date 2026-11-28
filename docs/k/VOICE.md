@@ -1,8 +1,8 @@
 # Talking to K
 
 K listens for **"Hey K"** (or "Okay K"), does what you ask, and answers out
-loud in a British voice. Everything runs on your Mac: speech-to-text is
-faster-whisper, the voice is Kokoro (`bm_george`), and the brain is whatever
+loud in a British female voice. Everything runs on your Mac: speech-to-text is
+faster-whisper, the voice is Kokoro (`bf_emma`), and the brain is whatever
 model OpenJarvis is set up with (Ollama by default).
 
 ## Free by default: local only
@@ -49,6 +49,18 @@ k
 - Any `jarvis chat` option works, e.g. `k -m qwen3:8b`. `jarvis chat --wake`
   is the same thing without K's persona check.
 
+## Always on: start K by voice alone
+
+```bash
+uv run k agent install     # listen for "Hey K" whenever you're logged in
+uv run k agent status
+uv run k agent uninstall   # stop it
+```
+
+This adds a macOS login agent that runs K in the background and restarts it if
+it stops, so "Hey K" works without opening Terminal. Output goes to
+`~/Library/Logs/K.log`. macOS asks for microphone access the first time.
+
 The first time `k` runs it writes K's personality to `~/.openjarvis/SOUL.md`
 (only if that file is missing or still the stock "You are Jarvis" text). Edit
 that file to change how K talks; K will not overwrite your edits.
@@ -64,7 +76,7 @@ wake_ack = "Yes, sir?"        # said when you only say the wake word ("" for sil
 follow_up_seconds = 6.0       # 0 turns follow-ups off
 model = "base"                # Whisper size; "small" hears better, "tiny" is faster
 tts_backend = "kokoro"        # or openai_tts / cartesia / elevenlabs
-voice_id = "bm_george"        # Kokoro: bm_lewis, bf_emma, am_michael, ...
+voice_id = "bf_emma"          # Kokoro: bf_isabella, bf_alice, bm_george, ...
 voice_speed = 1.0
 ```
 
