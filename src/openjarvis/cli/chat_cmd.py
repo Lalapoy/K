@@ -593,7 +593,14 @@ def chat(
             console.print()
             if voice_mode:
                 assert voice_session is not None
-                speak(content, console, voice_session)
+                spoken = content
+                if wake_mode:
+                    from openjarvis.cli._voice_chat import spoken_summary
+
+                    # Small local models sometimes ramble; long answers stay
+                    # on screen and only the start is read out.
+                    spoken = spoken_summary(content)
+                speak(spoken, console, voice_session)
                 voice_session.awaiting_follow_up = wake_mode
 
             publish_completed_exchange(

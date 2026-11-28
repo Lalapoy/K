@@ -355,6 +355,14 @@ def speech_text(text: str) -> str:
     return re.sub(r"\s+", " ", joined).strip()
 
 
+def spoken_summary(text: str, max_sentences: int = 2) -> str:
+    """The first ``max_sentences`` of a reply, noting when the rest is on screen."""
+    sentences = [s for s in _SENTENCE_BREAK.split(speech_text(text)) if s]
+    if len(sentences) <= max_sentences:
+        return " ".join(sentences)
+    return " ".join(sentences[:max_sentences]) + " The rest is on screen."
+
+
 def _split_for_speech(text: str) -> list[str]:
     """Split a reply into sentence-sized chunks for incremental playback."""
     chunks: list[str] = []
@@ -586,4 +594,5 @@ __all__ = [
     "record_voice",
     "speak",
     "speech_text",
+    "spoken_summary",
 ]

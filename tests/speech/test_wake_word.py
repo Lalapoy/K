@@ -363,3 +363,13 @@ def test_quick_answers_skip_the_model(asked, answer):
     from openjarvis.k.quick import quick_answer
 
     assert quick_answer(asked, now=lambda: datetime(2026, 11, 28, 16, 5)) == answer
+
+
+def test_spoken_summary_caps_rambling():
+    from openjarvis.cli._voice_chat import spoken_summary
+
+    assert spoken_summary("Tokyo, sir.") == "Tokyo, sir."
+    long = "Actually it's complicated. Tokyo is the capital. Kyoto was. Also Nara."
+    assert spoken_summary(long) == (
+        "Actually it's complicated. Tokyo is the capital. The rest is on screen."
+    )
