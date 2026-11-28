@@ -125,3 +125,36 @@ def test_explicit_web_beats_places():
     res = lk.lookup("search the web for best hawker food in Singapore", search=search)
     assert seen["q"] == "best hawker food in singapore"
     assert "Maxwell" in res.context
+
+
+def test_overpass_falls_back_and_remembers(monkeypatch):
+    import httpx
+
+    calls = []
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def post(self, url, data):
+            calls.append(url)
+            if "mail.ru" not in url:
+                raise httpx.ReadTimeout("slow")
+            return SimpleNamespace(
+                raise_for_status=lambda: None, json=lambda: {"elements": []}
+            )
+
+    monkeypatch.setattr(httpx, "Client", FakeClient)
+    urls = list(places.OVERPASS_URLS)
+    monkeypatch.setattr(places, "OVERPASS_URLS", urls)
+    assert places._overpass("q") == {"elements": []}
+    assert "mail.ru" in urls[0]
+    calls.clear()
+    places._overpass("q")
+    assert len(calls) == 1 and "mail.ru" in calls[0]

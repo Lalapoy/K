@@ -19,7 +19,15 @@ from typing import Any, Optional
 logger = logging.getLogger(__name__)
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+# Public Overpass servers, tried in order. The main one is often overloaded,
+# so each gets a short timeout and the one that answers is tried first next
+# time.
+OVERPASS_URLS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
+_OVERPASS_TIMEOUT_S = 12.0
 USER_AGENT = "K-assistant/1.0 (personal voice assistant built on OpenJarvis)"
 DEFAULT_LOCATION = "Singapore"
 DEFAULT_RADIUS_M = 1500
@@ -257,7 +265,7 @@ def build_overpass_query(
         f"(around:{int(radius_m)},{lat:.6f},{lon:.6f});"
         for k, v in filters
     ]
-    return f"[out:json][timeout:15];({''.join(parts)});out center tags 60;"
+    return f"[out:json][timeout:10];({''.join(parts)});out center tags 60;"
 
 
 def _parse_elements(payload: dict[str, Any], lat: float, lon: float) -> list[Place]:
@@ -294,6 +302,29 @@ def _parse_elements(payload: dict[str, Any], lat: float, lon: float) -> list[Pla
     return sorted(places.values(), key=lambda p: p.distance_m)
 
 
+def _overpass(query: str) -> dict[str, Any]:
+    """POST ``query`` to the first Overpass server that answers."""
+    import httpx
+
+    timeout = httpx.Timeout(_OVERPASS_TIMEOUT_S, connect=5.0)
+    for url in list(OVERPASS_URLS):
+        try:
+            with httpx.Client(
+                timeout=timeout, headers={"User-Agent": USER_AGENT}
+            ) as client:
+                resp = client.post(url, data={"data": query})
+                resp.raise_for_status()
+                payload = resp.json()
+        except Exception as exc:
+            logger.info("Overpass server %s failed: %s", url, exc)
+            continue
+        if url != OVERPASS_URLS[0]:
+            OVERPASS_URLS.remove(url)
+            OVERPASS_URLS.insert(0, url)
+        return payload
+    raise PlacesError("The map service didn't answer just now.")
+
+
 def find_nearby(
     category: str,
     near: Location,
@@ -309,14 +340,7 @@ def find_nearby(
         raise PlacesError(f"I don't know how to search for {category} yet.")
     for radius in (radius_m, radius_m * 3):
         query = build_overpass_query(category, near.lat, near.lon, radius, cuisine)
-        try:
-            with _http() as client:
-                resp = client.post(OVERPASS_URL, data={"data": query})
-                resp.raise_for_status()
-                payload = resp.json()
-        except Exception as exc:
-            logger.info("Overpass query failed: %s", exc)
-            raise PlacesError("The map service didn't answer just now.") from exc
+        payload = _overpass(query)
         found = _parse_elements(payload, near.lat, near.lon)
         if found:
             return found[:limit]
