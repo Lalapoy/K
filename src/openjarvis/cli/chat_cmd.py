@@ -398,6 +398,19 @@ def chat(
     if _banner:
         console.print(f"[dim cyan]{_banner}[/dim cyan]")
 
+    # K tells Owen what changed since the last run, or what broke.
+    if wake_mode and getattr(config.k, "self_report", False):
+        try:
+            from openjarvis.k.report import startup_report
+
+            _report = startup_report()
+            if _report:
+                assert voice_session is not None
+                console.print(Markdown(_report))
+                speak(_report, console, voice_session)
+        except Exception:
+            logger.debug("K startup report failed", exc_info=True)
+
     # Completion-notification dispatcher (fires once per task per session)
     from openjarvis.cli._chat_notifications import NotificationDispatcher
 
@@ -509,6 +522,23 @@ def chat(
                     role = role_str.upper()
                     console.print(f"[bold]{role}:[/bold] {msg.content[:200]}")
             continue
+
+        # K: read/send e-mail and WhatsApp. Sending needs a spoken yes.
+        if getattr(config.k, "messaging", False):
+            try:
+                from openjarvis.k.messaging import handle as handle_messaging
+
+                msg_reply = handle_messaging(user_input)
+            except Exception:
+                logger.debug("K messaging failed", exc_info=True)
+                msg_reply = None
+            if msg_reply is not None:
+                console.print(Markdown(msg_reply.text))
+                if voice_mode:
+                    assert voice_session is not None
+                    speak(msg_reply.text, console, voice_session)
+                    voice_session.awaiting_follow_up = wake_mode and msg_reply.follow_up
+                continue
 
         if wake_mode:
             from openjarvis.k.quick import quick_answer
