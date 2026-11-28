@@ -92,3 +92,10 @@ def test_whatsapp_inbox_read(linked):
 
 def test_whats_new_subjects():
     assert report._humanise("feat(k): Add Gmail (#4)") == "add Gmail"
+
+
+def test_send_x_the_message_form(linked):
+    reply = messaging.handle("send Alex the message hi")
+    assert "Say yes" in reply.text and linked == []
+    messaging.handle("yes")
+    assert linked == [("6281@s.whatsapp.net", "hi")]

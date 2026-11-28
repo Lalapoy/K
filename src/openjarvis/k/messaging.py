@@ -70,6 +70,11 @@ _SEND_WA = re.compile(
     r"(?:\s+on whats ?app)?\s+(?:saying|say|that says|that|:)\s*(?P<body>.+)$",
     re.I,
 )
+_SEND_WA_MESSAGE = re.compile(
+    r"^(?:send|text|message|whatsapp)\s+(?P<who>.+?)\s+(?:a |the )?(?:whats ?app )?"
+    r"(?:message|text)(?:\s+(?:saying|that says|that|:))?\s+(?P<body>.+)$",
+    re.I,
+)
 _WA_CHECK = re.compile(
     r"\b(?:whats ?app|messages?|texts?|dms?)\b", re.I
 )
@@ -214,7 +219,7 @@ def handle(text: str, now: Callable[[], float] = time.time) -> Optional[Reply]:
         )
     if _is_mail_check(low):
         return _read_mail()
-    match = _SEND_WA.match(cleaned)
+    match = _SEND_WA.match(cleaned) or _SEND_WA_MESSAGE.match(cleaned)
     if match:
         return _prepare_whatsapp(match["who"].strip(), match["body"].strip())
     if _is_wa_check(low):
