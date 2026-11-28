@@ -110,6 +110,21 @@ def recent(limit: int = 5, mark_seen: bool = True) -> tuple[int, list[Incoming]]
     ]
 
 
+def from_sender(who: str, limit: int = 3) -> list[Incoming]:
+    """Latest stored messages (seen or not) from contacts matching ``who``."""
+    jids = [j for j, _ in resolve(who)]
+    if not jids:
+        return []
+    marks = ",".join("?" * len(jids))
+    with _db() as conn:
+        rows = conn.execute(
+            f"SELECT jid, name, text, ts FROM messages WHERE jid IN ({marks})"
+            " ORDER BY ts DESC LIMIT ?",
+            (*jids, limit),
+        ).fetchall()
+    return [Incoming(j, n or _number(j), t, ts, j.endswith("@g.us")) for j, n, t, ts in rows]
+
+
 def _number(jid: str) -> str:
     return "+" + jid.split("@")[0].split(":")[0]
 
@@ -243,5 +258,5 @@ def _handle_event(line: str, out: Path) -> None:
         print(f"error: {event.get('message')}", file=sys.stderr, flush=True)
 
 
-__all__ = ["Incoming", "is_linked", "notify_owner", "recent", "resolve",
+__all__ = ["Incoming", "from_sender", "is_linked", "notify_owner", "recent", "resolve",
            "run_daemon", "send_text"]
