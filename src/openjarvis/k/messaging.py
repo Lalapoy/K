@@ -59,8 +59,16 @@ _DID_SEND = re.compile(
 )
 
 
+# Whisper mangles "WhatsApp" (heard: "what sub", "what's up", "watts app").
+_WA_MISHEARD = re.compile(
+    r"\b(?:what(?:'s|s| is)?[ -]?(?:sub|sup|sap+|app|up|ap)|watt?s?[ -]?(?:app|ap|up)|"
+    r"whatsap+|whats up)(?=\s+(?:messages?|texts?|chats?|notifications?)\b|[?.!]*$)",
+    re.I,
+)
+
+
 def _clean(text: str) -> str:
-    text = text.strip()
+    text = _WA_MISHEARD.sub("whatsapp", text.strip())
     text = re.sub(r"^(?:hey |ok |okay |hi )?(?:k|kay)[,.!]?\s+", "", text, flags=re.I)
     text = re.sub(r"^(?:please|can you|could you|would you)\s+", "", text, flags=re.I)
     return re.sub(r"\s+", " ", text).strip()
@@ -68,7 +76,7 @@ def _clean(text: str) -> str:
 
 _MAIL_CHECK = re.compile(r"\b(?:e-?mails?|inbox|gmail)\b", re.I)
 _CHECK_VERB = re.compile(
-    r"^(?:(?:do i have|have i got|is there|are there|any|check|read|what(?:'s| is| are)|"
+    r"^(?:(?:have (?:i|you|we) (?:got )?|have any|has any|do i have|have i got|is there|are there|any|check|read|what(?:'s| is| are)|"
     r"what do i have|tell me|show|anything|how many|did anyone|did i get|"
     r"got any)\b)",
     re.I,
@@ -100,6 +108,8 @@ def _is_mail_check(c: str) -> bool:
 
 
 def _is_wa_check(c: str) -> bool:
+    if re.match(r"^whats ?app (?:messages?|texts?)\b", c, re.I):
+        return True  # e.g. "WhatsApp messages for me"
     return bool(_WA_CHECK.search(c)) and bool(_CHECK_VERB.match(c))
 
 

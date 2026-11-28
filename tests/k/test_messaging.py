@@ -113,3 +113,19 @@ def test_did_x_message_me(linked):
 
 def test_unhandled_message_talk_never_reaches_model(linked):
     assert "make up" in messaging.handle("what do my messages say about the weekend").text
+
+
+@pytest.mark.parametrize(
+    "heard",
+    [
+        "Have any new what sub messages?",
+        "what's up messages for me",
+        "any new watts app messages",
+        "do I have any new whatsap messages",
+    ],
+)
+def test_mangled_whatsapp_still_checks_inbox(linked, heard):
+    assert "Alex says lunch?" in messaging.handle(heard).text
+    whatsapp.record_message(
+        {"id": heard, "jid": "6281@s.whatsapp.net", "name": "Alex", "text": "lunch?", "ts": 9}
+    )
