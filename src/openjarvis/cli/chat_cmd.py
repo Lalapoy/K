@@ -186,7 +186,17 @@ def chat(
 
     register_builtin_models()
 
-    resolved = get_engine(config, engine_key)
+    claude_only = getattr(config.k, "claude_brain", "hybrid") == "all" and getattr(
+        config.k, "claude", False
+    )
+    resolved = None if claude_only else get_engine(config, engine_key)
+    if claude_only:
+        # K's brain is Claude: no local model needed (Ollama can stay off).
+        from openjarvis.k.handoff import NoLocalEngine
+
+        resolved = ("none", NoLocalEngine())
+        agent_name = "none"
+        model_name = "claude"
     if resolved is None:
         console.print("[red]No inference engine available.[/red]")
         sys.exit(1)
@@ -586,6 +596,50 @@ def chat(
         if lookup_result is not None and lookup_result.context:
             model_input = f"{user_input}\n\n{lookup_result.context}"
 
+        # K: hard questions go to Claude (Claude Code on this Mac). Returns
+        # None for the local model, or when Claude can't be reached.
+        claude_reply = None
+        claude_problem = ""
+        k_route = None
+        if getattr(config.k, "claude", False):
+            from openjarvis.k.handoff import route_and_ask
+
+            k_route, claude_reply, claude_problem = route_and_ask(
+                user_input,
+                model_input,
+                history,
+                config.k,
+                console,
+                voice_session if wake_mode else None,
+                thinking_ack,
+            )
+            thinking_ack = None
+        if claude_reply is None and claude_problem and (
+            getattr(config.k, "claude_brain", "hybrid") == "all"
+        ):
+            # Claude-only brain: no local model to fall back on, so say so.
+            from openjarvis.k.router import brain_down_line
+
+            down = brain_down_line(claude_problem)
+            console.print(Markdown(down))
+            if voice_mode:
+                assert voice_session is not None
+                speak(down, console, voice_session)
+                voice_session.awaiting_follow_up = False
+            continue
+        if claude_reply is not None:
+            history.append(Message(role=Role.USER, content=user_input))
+            history.append(Message(role=Role.ASSISTANT, content=claude_reply.full))
+            console.print()
+            console.print(Markdown(claude_reply.full))
+            console.print()
+            if voice_mode:
+                assert voice_session is not None
+                if not claude_reply.streamed:
+                    speak(claude_reply.spoken or claude_reply.full, console, voice_session)
+                voice_session.awaiting_follow_up = wake_mode
+            continue
+
         # Add user message
         history.append(Message(role=Role.USER, content=model_input))
 
@@ -658,6 +712,22 @@ def chat(
                     else str(result)
                 )
 
+            # K: Llama hedged on a real question, so ask Claude once.
+            late_reply = None
+            if (
+                getattr(config.k, "claude", False)
+                and k_route is not None
+                and not claude_problem
+                and k_route.tier == "local"
+            ):
+                from openjarvis.k.handoff import escalate_unsure
+
+                late_reply = escalate_unsure(
+                    user_input, content, history, config.k, console,
+                    voice_session if wake_mode else None,
+                )
+                if late_reply is not None:
+                    content = late_reply.full
             history.append(Message(role=Role.ASSISTANT, content=content))
             console.print()
             console.print(Markdown(content))
@@ -665,6 +735,12 @@ def chat(
             if voice_mode:
                 assert voice_session is not None
                 spoken = content
+                if late_reply is not None:
+                    spoken = late_reply.spoken or content
+                if claude_problem and wake_mode:
+                    from openjarvis.k.router import fallback_line
+
+                    spoken = f"{fallback_line(claude_problem)} {spoken}"
                 if wake_mode:
                     from openjarvis.cli._voice_chat import spoken_summary
 
