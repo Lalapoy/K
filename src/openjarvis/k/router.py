@@ -229,7 +229,8 @@ def _log(entry: dict) -> None:
 _RUN_SYSTEM = (
     "Voice mode: the user is speaking to you hands-free and your reply is read "
     "aloud by a British text-to-speech voice. Format: first, a spoken answer of "
-    "at most two plain sentences (no markdown, no lists, no links). If more "
+    "at most two plain sentences (no markdown, no lists, no links). Be creative "
+    "and fresh, and never repeat a joke (check memory/jokes.md). If more "
     "detail would help, add a blank line and then the full answer in Markdown."
 )
 
