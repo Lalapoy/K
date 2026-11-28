@@ -25,6 +25,12 @@ def main(argv: list[str] | None = None) -> None:
         ensure_k_persona()
     except OSError as exc:  # read-only home etc. -- K still works, just generic
         click.echo(f"Could not write K's persona: {exc}", err=True)
+    try:
+        from openjarvis.k.defaults import ensure_k_defaults
+
+        ensure_k_defaults()
+    except OSError as exc:
+        click.echo(f"Could not update K's settings: {exc}", err=True)
 
     if "--no-wake" in args:
         args = [a for a in args if a != "--no-wake"]

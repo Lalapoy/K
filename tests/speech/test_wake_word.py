@@ -478,3 +478,20 @@ def test_persona_upgrades_v4_and_has_no_copyable_facts(tmp_path):
     # Small models copy examples word for word; none may contain a fake fact.
     for invented in ("Odette", "Rain from noon", "Done."):
         assert invented not in K_SOUL
+
+
+def test_k_turns_memory_on_once_and_respects_user_choice(tmp_path):
+    import tomllib
+
+    from openjarvis.k.defaults import ensure_k_defaults
+
+    cfg = tmp_path / "config.toml"
+    cfg.write_text('[engine]\ndefault = "ollama"\n')
+    assert ensure_k_defaults(cfg) == ["memory.enabled"]
+    assert tomllib.loads(cfg.read_text())["memory"]["enabled"] is True
+    assert ensure_k_defaults(cfg) == []  # idempotent
+
+    off = tmp_path / "off.toml"
+    off.write_text("[memory]\nenabled = false\n")
+    assert ensure_k_defaults(off) == []
+    assert "true" not in off.read_text()
