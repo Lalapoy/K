@@ -26,6 +26,10 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(_mail_main(args[1:]))
     if args[:1] == ["whatsapp"]:
         sys.exit(_whatsapp_main(args[1:]))
+    if args[:1] == ["screen"]:
+        from openjarvis.k.screen.server import main as screen_main
+
+        sys.exit(screen_main(args[1:]))
     if args[:1] == ["tool"]:
         from openjarvis.k.runtools import main as tool_main
 

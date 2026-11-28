@@ -602,7 +602,11 @@ def chat(
         claude_problem = ""
         k_route = None
         if getattr(config.k, "claude", False):
+            from openjarvis.k import screen as k_screen
             from openjarvis.k.handoff import route_and_ask
+
+            k_screen.emit("user", text=user_input, source="voice" if voice_mode else "terminal")
+            k_screen.state_event("thinking")
 
             k_route, claude_reply, claude_problem = route_and_ask(
                 user_input,
@@ -621,6 +625,8 @@ def chat(
             from openjarvis.k.router import brain_down_line
 
             down = brain_down_line(claude_problem)
+            k_screen.emit("answer", text=down, blocks=[])
+            k_screen.state_event("idle")
             console.print(Markdown(down))
             if voice_mode:
                 assert voice_session is not None
@@ -630,6 +636,11 @@ def chat(
         if claude_reply is not None:
             history.append(Message(role=Role.USER, content=user_input))
             history.append(Message(role=Role.ASSISTANT, content=claude_reply.full))
+            from openjarvis.k.screen.blocks import extract as _extract_blocks
+
+            _shown, _blocks = _extract_blocks(claude_reply.full)
+            k_screen.emit("answer", text=_shown, spoken=claude_reply.spoken, blocks=_blocks)
+            k_screen.state_event("idle")
             console.print()
             console.print(Markdown(claude_reply.full))
             console.print()
@@ -749,6 +760,9 @@ def chat(
                     spoken = spoken_summary(content)
                 if thinking_ack is not None:
                     thinking_ack.join(timeout=10)
+                from openjarvis.k import screen as k_screen
+
+                k_screen.emit("answer", text=content, spoken=spoken, blocks=[])
                 speak(spoken, console, voice_session)
                 voice_session.awaiting_follow_up = wake_mode
 
