@@ -27,7 +27,11 @@ def _context(history: Sequence[Any]) -> list[tuple[str, str]]:
     return out
 
 
-def _say_handoff(tier: str, console: Any, session: Any, ack: Any) -> None:
+def _say_handoff(tier: str, console: Any, session: Any, ack: Any, quiet: bool = False) -> None:
+    if quiet:  # Claude is K's whole brain; don't announce every quick answer
+        if ack is not None:
+            ack.join(timeout=10)
+        return
     line = router.HANDOFF_LINES[tier]
     console.print(f"[dim]{line}[/dim]")
     if session is None:
@@ -40,7 +44,8 @@ def _say_handoff(tier: str, console: Any, session: Any, ack: Any) -> None:
 
 
 def _run(question, tier, history, kcfg, console, session, ack):
-    _say_handoff(tier, console, session, ack)
+    brain_all = getattr(kcfg, "claude_brain", "hybrid") == "all"
+    _say_handoff(tier, console, session, ack, quiet=brain_all and tier == router.HAIKU)
     with console.status("[dim]Asking Claude...[/dim]"):
         return router.ask_claude(
             question, tier, _context(history),
