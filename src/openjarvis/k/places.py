@@ -59,7 +59,7 @@ CATEGORIES: dict[str, list[tuple[str, str]]] = {
     "hotel": [("tourism", "hotel|hostel")],
     "museum": [("tourism", "museum|gallery")],
     "attraction": [("tourism", "attraction|viewpoint|zoo|theme_park")],
-    "station": [("railway", "station"), ("public_transport", "station")],
+    "station": [("railway", "station|halt")],
     "toilet": [("amenity", "toilets")],
 }
 
