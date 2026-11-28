@@ -28,7 +28,7 @@ LOCAL_TTS_BACKENDS = frozenset({"kokoro"})
 # only to ``speech.tts_backend``; if synthesis falls back to another backend we
 # use that backend's own default rather than passing an unrecognized ID through.
 BACKEND_DEFAULT_VOICE = {
-    "kokoro": "bm_george",  # British male
+    "kokoro": "bf_emma",  # British female (K)
     "openai_tts": "onyx",  # deepest OpenAI preset
     "cartesia": "",  # no safe static default; let Cartesia choose
     "elevenlabs": _ELEVENLABS_VOICE_ID,

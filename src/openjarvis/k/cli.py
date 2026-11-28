@@ -3,6 +3,7 @@
 Equivalent to ``jarvis chat --wake``, after making sure K's persona is in
 place. Any ``jarvis chat`` option can be passed through, e.g. ``k -m <model>``
 or ``k --no-wake`` to press Enter to talk instead of using the wake word.
+``k agent install`` keeps K listening in the background at login (macOS).
 """
 
 from __future__ import annotations
@@ -14,6 +15,10 @@ import click
 
 def main(argv: list[str] | None = None) -> None:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == ["agent"]:
+        from openjarvis.k.launch_agent import main as agent_main
+
+        sys.exit(agent_main(args[1:]))
     from openjarvis.k.persona import ensure_k_persona
 
     try:
@@ -34,3 +39,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 __all__ = ["main"]
+
+
+if __name__ == "__main__":  # used by the login agent: python -m openjarvis.k.cli
+    main()

@@ -1639,7 +1639,7 @@ class SpeechConfig:
     # Kokoro IDs: bm_george / bm_lewis (British male), bf_emma / bf_isabella
     # (British female), af_* / am_* (American).
     tts_backend: str = "kokoro"  # "kokoro", "openai_tts", "cartesia", "elevenlabs"
-    voice_id: str = "bm_george"
+    voice_id: str = "bf_emma"  # K: British female
     voice_speed: float = 1.0
     # Hands-free mode (``k`` / ``jarvis chat --wake``). ``wake_word`` is a
     # comma-separated list of phrases; a command can follow in the same breath

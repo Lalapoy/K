@@ -288,3 +288,25 @@ def test_local_only_stt_uses_only_whisper(monkeypatch):
     config.speech.backend = "openai"  # cloud backend named in config
     assert _discovery.get_speech_backend(config) is None
     assert created == ["faster-whisper"]
+
+
+# ---------------------------------------------------------------- login agent
+
+
+def test_login_agent_runs_k_hands_free_forever(tmp_path):
+    from openjarvis.k.launch_agent import LABEL, build_plist
+
+    plist = build_plist(python="/py", home=tmp_path)
+    assert plist["Label"] == LABEL
+    assert plist["ProgramArguments"] == ["/py", "-m", "openjarvis.k.cli"]
+    assert plist["RunAtLoad"] is True and plist["KeepAlive"] is True
+    assert "/opt/homebrew/bin" in plist["EnvironmentVariables"]["PATH"]
+    assert plist["StandardOutPath"].endswith("Library/Logs/K.log")
+
+
+def test_default_voice_is_british_female():
+    from openjarvis.core.config import SpeechConfig
+    from openjarvis.speech._tts_discovery import default_voice_for
+
+    assert SpeechConfig().voice_id == "bf_emma"
+    assert default_voice_for("kokoro") == "bf_emma"
