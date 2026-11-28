@@ -1639,6 +1639,14 @@ class KConfig:
     messaging: bool = True
     # Say what's new after an update, and what broke after a crash.
     self_report: bool = True
+    # Hand hard questions to Claude through Claude Code on this Mac (headless,
+    # signed in with your Claude plan; never a paid API key). Needs `claude`
+    # installed and signed in. Off-switch: set to false to stay fully local.
+    claude: bool = True
+    # Path to the `claude` command; empty means look in the usual places.
+    claude_path: str = ""
+    # Highest Claude model K may use: "haiku", "sonnet" or "opus".
+    claude_max_model: str = "opus"
 
 
 @dataclass(slots=True)
