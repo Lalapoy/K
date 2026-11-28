@@ -15,18 +15,23 @@ import sys
 from pathlib import Path
 
 LABEL = "ai.k.assistant"
+WHATSAPP_LABEL = "ai.k.whatsapp"
 
 
-def plist_path(home: Path | None = None) -> Path:
-    return (home or Path.home()) / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+def plist_path(home: Path | None = None, label: str = LABEL) -> Path:
+    return (home or Path.home()) / "Library" / "LaunchAgents" / f"{label}.plist"
 
 
-def log_path(home: Path | None = None) -> Path:
-    return (home or Path.home()) / "Library" / "Logs" / "K.log"
+def log_path(home: Path | None = None, label: str = LABEL) -> Path:
+    name = "K.log" if label == LABEL else "K-whatsapp.log"
+    return (home or Path.home()) / "Library" / "Logs" / name
 
 
 def build_plist(
-    python: str | None = None, home: Path | None = None, extra_args: list[str] = ()
+    python: str | None = None,
+    home: Path | None = None,
+    extra_args: list[str] = (),
+    label: str = LABEL,
 ) -> dict:
     """The LaunchAgent definition: run ``python -m openjarvis.k.cli`` forever."""
     home = home or Path.home()
@@ -44,9 +49,9 @@ def build_plist(
     }
     if os.environ.get("OPENJARVIS_HOME"):
         env["OPENJARVIS_HOME"] = os.environ["OPENJARVIS_HOME"]
-    log = str(log_path(home))
+    log = str(log_path(home, label))
     return {
-        "Label": LABEL,
+        "Label": label,
         "ProgramArguments": [
             python or sys.executable,
             "-m",
@@ -71,23 +76,23 @@ def _launchctl(*args: str) -> subprocess.CompletedProcess:
     )
 
 
-def install(extra_args: list[str] = ()) -> Path:
-    path = plist_path()
+def install(extra_args: list[str] = (), label: str = LABEL) -> Path:
+    path = plist_path(label=label)
     path.parent.mkdir(parents=True, exist_ok=True)
-    log_path().parent.mkdir(parents=True, exist_ok=True)
+    log_path(label=label).parent.mkdir(parents=True, exist_ok=True)
     domain = f"gui/{os.getuid()}"
     if path.exists():
         _launchctl("bootout", domain, str(path))
     with open(path, "wb") as fh:
-        plistlib.dump(build_plist(extra_args=list(extra_args)), fh)
+        plistlib.dump(build_plist(extra_args=list(extra_args), label=label), fh)
     result = _launchctl("bootstrap", domain, str(path))
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "launchctl bootstrap failed")
     return path
 
 
-def uninstall() -> bool:
-    path = plist_path()
+def uninstall(label: str = LABEL) -> bool:
+    path = plist_path(label=label)
     if not path.exists():
         return False
     _launchctl("bootout", f"gui/{os.getuid()}", str(path))
@@ -95,10 +100,10 @@ def uninstall() -> bool:
     return True
 
 
-def status() -> str:
-    if not plist_path().exists():
+def status(label: str = LABEL) -> str:
+    if not plist_path(label=label).exists():
         return "not installed"
-    result = _launchctl("print", f"gui/{os.getuid()}/{LABEL}")
+    result = _launchctl("print", f"gui/{os.getuid()}/{label}")
     if result.returncode != 0:
         return "installed but not loaded"
     for line in result.stdout.splitlines():
@@ -127,4 +132,4 @@ def main(args: list[str]) -> int:
     return 0
 
 
-__all__ = ["LABEL", "build_plist", "install", "main", "status", "uninstall"]
+__all__ = ["LABEL", "WHATSAPP_LABEL", "build_plist", "install", "main", "status", "uninstall"]

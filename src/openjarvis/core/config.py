@@ -1634,6 +1634,11 @@ class KConfig:
     # Answer "restaurants near me" / "search the web for..." with live,
     # free lookups (OpenStreetMap, web search) before asking the model.
     lookups: bool = True
+    # Read e-mail / WhatsApp aloud and send them with spoken confirmation
+    # (needs `k mail setup` / `k whatsapp link`; off until those are done).
+    messaging: bool = True
+    # Say what's new after an update, and what broke after a crash.
+    self_report: bool = True
 
 
 @dataclass(slots=True)
