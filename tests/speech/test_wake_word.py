@@ -191,7 +191,7 @@ def test_wake_word_alone_is_acknowledged(monkeypatch):
     session, _, spoken = _session(
         monkeypatch,
         heard=["Hey K.", "Turn on the lights"],
-        utterances=[b"wake", b"command"],
+        utterances=[b"wake", None, b"command"],
     )
     assert read_wake_input(_Console(), session) == "Turn on the lights"
     assert spoken == ["Yes, sir?"]
@@ -423,8 +423,19 @@ def test_greeting_alone_is_greeted_back(monkeypatch):
     session, _, spoken = _session(
         monkeypatch,
         heard=["Hello K.", "What's on today?"],
-        utterances=[b"hello", b"command"],
+        utterances=[b"hello", None, b"command"],
     )
     session._config.speech.wake_word = _default_wake()
     assert read_wake_input(_Console(), session) == "What's on today?"
     assert spoken[0].startswith(("Hello, sir", "Good"))
+
+
+def test_pause_after_greeting_keeps_the_question(monkeypatch):
+    session, _, spoken = _session(
+        monkeypatch,
+        heard=["Good morning, Kay.", "What time is it?"],
+        utterances=[b"greeting", b"rest of sentence"],
+    )
+    session._config.speech.wake_word = _default_wake()
+    assert read_wake_input(_Console(), session) == "What time is it?"
+    assert spoken == []
