@@ -62,7 +62,7 @@ def route_and_ask(
     ``problem`` is non-empty when Claude was wanted but unavailable, so the
     caller can say so honestly before giving the local answer.
     """
-    route = router.classify(user_input)
+    route = router.classify(user_input, getattr(kcfg, "claude_brain", "hybrid"))
     if route.tier == router.LOCAL:
         return route, None, ""
     tier = _cap(route.tier, getattr(kcfg, "claude_max_model", "opus"))
@@ -96,3 +96,31 @@ def escalate_unsure(
 
 
 __all__ = ["escalate_unsure", "route_and_ask"]
+
+
+class NoLocalEngine:
+    """Stand-in engine for ``claude_brain = "all"``: Claude answers everything.
+
+    Lets the chat loop start when Ollama is off. Any attempt to generate
+    locally fails loudly instead of quietly answering with a different brain.
+    """
+
+    engine_id = "none"
+
+    def list_models(self):
+        return ["claude"]
+
+    def health(self) -> bool:
+        return True
+
+    def generate(self, *args, **kwargs):
+        raise RuntimeError("No local model: K's brain is Claude (claude_brain = all).")
+
+    def stream(self, *args, **kwargs):
+        raise RuntimeError("No local model: K's brain is Claude (claude_brain = all).")
+
+    def close(self) -> None:
+        pass
+
+
+__all__ += ["NoLocalEngine"]

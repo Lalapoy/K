@@ -49,7 +49,9 @@ HANDOFF_LINES = {
 
 _SYSTEM = (
     "You are K, Owen's witty, British, Jarvis-style assistant, speaking through "
-    "a voice interface. Answer accurately. Format: first, a spoken answer of at "
+    "a voice interface. Address Owen as 'sir' now and then, with bold, cheeky wit "
+    "that never gets in the way of accuracy, and offer a useful next step when one "
+    "fits. Owen lives in Bandung, Indonesia unless he says otherwise. Answer accurately. Format: first, a spoken answer of at "
     "most two plain sentences (no markdown, no lists, no links). If more detail "
     "would help, add a blank line and then the full answer in Markdown. Never "
     "mention being Claude or an AI model; you are K. If you are not sure of a "
@@ -103,8 +105,20 @@ class Route:
     reason: str
 
 
-def classify(text: str) -> Route:
-    """Pick who should answer. Pure and instant; no model or network."""
+def classify(text: str, brain: str = "hybrid") -> Route:
+    """Pick who should answer. Pure and instant; no model or network.
+
+    With ``brain="all"`` nothing stays local: chatter and factual questions go
+    to Haiku (fast), everything else to Sonnet, heavy jobs to Opus.
+    """
+    route = _classify(text)
+    if brain == "all" and route.tier == LOCAL:
+        tier = HAIKU if route.reason == "chatter" else SONNET
+        return Route(tier, route.reason)
+    return route
+
+
+def _classify(text: str) -> Route:
     cleaned = re.sub(r"^(?:hey |ok |okay )?(?:k|kay)[,.]?\s+", "", text.strip(), flags=re.I)
     words = cleaned.split()
     if len(words) <= 2 or _CHATTER.match(cleaned):
@@ -288,7 +302,22 @@ def fallback_line(problem: str) -> str:
     return _PROBLEM_LINES.get(problem, _PROBLEM_LINES["error"])
 
 
+_DOWN_LINES = {
+    "missing": "Claude isn't installed on this Mac, sir, and I have no local brain switched on, so I can't answer that.",
+    "auth": "Claude needs you to sign in again, sir, and I have no local brain to fall back on. Run claude in Terminal and sign in.",
+    "limit": "My Claude usage limit is spent for now, sir, and I have no local brain on, so I'm stumped until it resets.",
+    "timeout": "Claude took too long to answer, sir. Shall I try that again?",
+    "error": "Claude isn't answering at the moment, sir, and I have no local brain on. Shall I try again?",
+}
+
+
+def brain_down_line(problem: str) -> str:
+    """What K says in claude_brain = "all" mode when Claude can't answer."""
+    return _DOWN_LINES.get(problem, _DOWN_LINES["error"])
+
+
 __all__ = [
+    "brain_down_line",
     "HAIKU", "LOCAL", "OPUS", "SONNET", "ClaudeResult", "Route", "ask_claude",
     "classify", "fallback_line", "find_claude", "local_answer_unsure", "split_reply",
 ]

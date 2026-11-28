@@ -88,3 +88,14 @@ def test_timeout_is_reported(monkeypatch):
         raise subprocess.TimeoutExpired(cmd, 1)
 
     assert router.ask_claude("q", router.HAIKU, runner=run).problem == "timeout"
+
+
+def test_all_brain_never_stays_local():
+    assert router.classify("hello", "all").tier == router.HAIKU
+    assert router.classify("my cat is called Tom and is orange", "all").tier == router.SONNET
+    assert router.classify("write a report on bandung", "all").tier == router.OPUS
+    assert router.classify("hello", "hybrid").tier == router.LOCAL
+
+
+def test_brain_down_lines_are_honest():
+    assert "no local brain" in router.brain_down_line("limit")

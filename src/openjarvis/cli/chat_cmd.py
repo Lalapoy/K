@@ -186,7 +186,17 @@ def chat(
 
     register_builtin_models()
 
-    resolved = get_engine(config, engine_key)
+    claude_only = getattr(config.k, "claude_brain", "hybrid") == "all" and getattr(
+        config.k, "claude", False
+    )
+    resolved = None if claude_only else get_engine(config, engine_key)
+    if claude_only:
+        # K's brain is Claude: no local model needed (Ollama can stay off).
+        from openjarvis.k.handoff import NoLocalEngine
+
+        resolved = ("none", NoLocalEngine())
+        agent_name = "none"
+        model_name = "claude"
     if resolved is None:
         console.print("[red]No inference engine available.[/red]")
         sys.exit(1)
@@ -604,6 +614,19 @@ def chat(
                 thinking_ack,
             )
             thinking_ack = None
+        if claude_reply is None and claude_problem and (
+            getattr(config.k, "claude_brain", "hybrid") == "all"
+        ):
+            # Claude-only brain: no local model to fall back on, so say so.
+            from openjarvis.k.router import brain_down_line
+
+            down = brain_down_line(claude_problem)
+            console.print(Markdown(down))
+            if voice_mode:
+                assert voice_session is not None
+                speak(down, console, voice_session)
+                voice_session.awaiting_follow_up = False
+            continue
         if claude_reply is not None:
             history.append(Message(role=Role.USER, content=user_input))
             history.append(Message(role=Role.ASSISTANT, content=claude_reply.full))

@@ -1647,6 +1647,10 @@ class KConfig:
     claude_path: str = ""
     # Highest Claude model K may use: "haiku", "sonnet" or "opus".
     claude_max_model: str = "opus"
+    # "hybrid": local Llama for chit-chat, Claude for hard questions.
+    # "all": Claude answers everything (after the instant clock, greeting,
+    # WhatsApp/e-mail and map rules); no local model is used at all.
+    claude_brain: str = "hybrid"
 
 
 @dataclass(slots=True)
