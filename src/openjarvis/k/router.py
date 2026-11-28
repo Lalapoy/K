@@ -164,6 +164,8 @@ class ClaudeResult:
     problem: str = ""
     seconds: float = 0.0
     cost_usd: float = 0.0
+    # True when the spoken part was already said aloud while streaming.
+    streamed: bool = False
 
 
 def find_claude(configured: str = "") -> Optional[str]:
@@ -251,6 +253,7 @@ def ask_claude(
         "--model", tier,
         "--output-format", "json",
         "--tools", "",
+        "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
         "--append-system-prompt", _SYSTEM,
     ]
     started = time.time()
@@ -288,6 +291,114 @@ def ask_claude(
     return ClaudeResult(True, tier, spoken=spoken, full=full, seconds=seconds, cost_usd=cost)
 
 
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+
+
+def _spoken_sentences(text: str, final: bool) -> list[str]:
+    """Complete sentences of the first paragraph (at most two) in ``text``."""
+    first, sep, _ = text.partition("\n\n")
+    done = final or bool(sep)
+    parts = [p for p in _SENTENCE_END.split(first.strip()) if p]
+    if not done and parts:
+        # the last piece may still be growing unless whitespace followed it
+        if not re.search(r"[.!?]\s$", first):
+            parts = parts[:-1]
+    return [re.sub(r"[*_`#>]+", "", p) for p in parts[:2]]
+
+
+def stream_claude(
+    question: str,
+    tier: str,
+    on_sentence,
+    context: Sequence[tuple[str, str]] = (),
+    claude_path: str = "",
+    popen=subprocess.Popen,
+) -> ClaudeResult:
+    """Like ``ask_claude`` but calls ``on_sentence`` as each spoken sentence is
+    complete, so K can start talking about a second after Claude starts."""
+    import threading
+
+    cooling = _cooldown_active()
+    if cooling:
+        return ClaudeResult(False, tier, problem=cooling)
+    exe = find_claude(claude_path)
+    if exe is None:
+        return ClaudeResult(False, tier, problem="missing")
+    prompt = question
+    if context:
+        lines = [f"{who}: {what[:300]}" for who, what in context[-4:]]
+        prompt = "Recent conversation:\n" + "\n".join(lines) + f"\n\nOwen now asks: {question}"
+    env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+    cmd = [
+        exe, "-p", prompt, "--model", tier,
+        "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+        "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+        "--append-system-prompt", _SYSTEM,
+    ]
+    started = time.time()
+    text = ""
+    final_text = ""
+    payload: dict = {}
+    spoken: list[str] = []
+    timed_out = False
+    with tempfile.TemporaryDirectory(prefix="k-claude-") as cwd:
+        try:
+            proc = popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         env=env, cwd=cwd, stdin=subprocess.DEVNULL)
+        except OSError:
+            return ClaudeResult(False, tier, problem="missing")
+
+        def _kill() -> None:
+            nonlocal timed_out
+            timed_out = True
+            proc.kill()
+
+        timer = threading.Timer(TIMEOUTS.get(tier, 60), _kill)
+        timer.start()
+        try:
+            for line in proc.stdout:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                if event.get("type") == "result":
+                    payload = event
+                    final_text = str(event.get("result") or "")
+                    continue
+                inner = event.get("event") or {}
+                delta = inner.get("delta") or {}
+                if inner.get("type") == "content_block_delta" and delta.get("type") == "text_delta":
+                    text += str(delta.get("text") or "")
+                    ready = _spoken_sentences(text, final=False)
+                    while len(spoken) < len(ready):
+                        spoken.append(ready[len(spoken)])
+                        on_sentence(spoken[-1])
+            proc.wait()
+            stderr = proc.stderr.read() if proc.stderr else ""
+        finally:
+            timer.cancel()
+    seconds = time.time() - started
+    full = (final_text or text).strip()
+    if timed_out and not full:
+        return ClaudeResult(False, tier, problem="timeout", seconds=seconds)
+    if proc.returncode != 0 or payload.get("is_error") or not full:
+        problem = _classify_failure(" ".join([full, stderr or ""]))
+        _start_cooldown(problem)
+        _log({"ts": time.time(), "tier": tier, "ok": False, "problem": problem, "seconds": round(seconds, 1)})
+        return ClaudeResult(False, tier, problem=problem, seconds=seconds)
+    for sentence in _spoken_sentences(full, final=True)[len(spoken):]:
+        spoken.append(sentence)
+        on_sentence(sentence)
+    cost = float(payload.get("total_cost_usd") or 0.0)
+    _log({"ts": time.time(), "tier": tier, "ok": True, "seconds": round(seconds, 1),
+          "cost_usd": cost, "question": question[:200], "answer": full, "streamed": True})
+    result = ClaudeResult(True, tier, spoken=" ".join(spoken), full=full, seconds=seconds, cost_usd=cost)
+    result.streamed = True
+    return result
+
+
 _PROBLEM_LINES = {
     "missing": "My cleverer cousin isn't installed on this Mac, sir, so here's my own best guess.",
     "auth": "My cousin wants me to sign in again, sir, so here's my own best guess.",
@@ -319,5 +430,5 @@ def brain_down_line(problem: str) -> str:
 __all__ = [
     "brain_down_line",
     "HAIKU", "LOCAL", "OPUS", "SONNET", "ClaudeResult", "Route", "ask_claude",
-    "classify", "fallback_line", "find_claude", "local_answer_unsure", "split_reply",
+    "classify", "fallback_line", "stream_claude", "find_claude", "local_answer_unsure", "split_reply",
 ]

@@ -635,7 +635,8 @@ def chat(
             console.print()
             if voice_mode:
                 assert voice_session is not None
-                speak(claude_reply.spoken or claude_reply.full, console, voice_session)
+                if not claude_reply.streamed:
+                    speak(claude_reply.spoken or claude_reply.full, console, voice_session)
                 voice_session.awaiting_follow_up = wake_mode
             continue
 

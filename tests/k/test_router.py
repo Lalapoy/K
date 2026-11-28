@@ -99,3 +99,39 @@ def test_all_brain_never_stays_local():
 
 def test_brain_down_lines_are_honest():
     assert "no local brain" in router.brain_down_line("limit")
+
+
+class _FakeProc:
+    def __init__(self, lines, code=0):
+        self.stdout = iter(lines)
+        self.stderr = None
+        self.returncode = code
+
+    def wait(self):
+        return self.returncode
+
+    def kill(self):
+        pass
+
+
+def _delta(t):
+    return json.dumps({"type": "stream_event", "event": {"type": "content_block_delta",
+                                                          "delta": {"type": "text_delta", "text": t}}}) + "\n"
+
+
+def test_stream_speaks_sentences_as_they_complete(monkeypatch):
+    _claude(monkeypatch)
+    lines = [_delta("Neil Armstrong, sir. "), _delta("He stepped out in 1969"), _delta(". Quite a stroll.\n\nMore detail here."),
+             json.dumps({"type": "result", "result": "Neil Armstrong, sir. He stepped out in 1969. Quite a stroll.\n\nMore detail here.",
+                         "total_cost_usd": 0.001}) + "\n"]
+    said = []
+    res = router.stream_claude("q", router.HAIKU, said.append, popen=lambda *a, **k: _FakeProc(lines))
+    assert said == ["Neil Armstrong, sir.", "He stepped out in 1969."]
+    assert res.ok and res.streamed and "More detail" in res.full
+
+
+def test_stream_failure_is_reported(monkeypatch):
+    _claude(monkeypatch)
+    res = router.stream_claude("q", router.HAIKU, lambda s: None,
+                               popen=lambda *a, **k: _FakeProc([], code=1))
+    assert not res.ok

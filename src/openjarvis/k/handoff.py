@@ -29,8 +29,6 @@ def _context(history: Sequence[Any]) -> list[tuple[str, str]]:
 
 def _say_handoff(tier: str, console: Any, session: Any, ack: Any, quiet: bool = False) -> None:
     if quiet:  # Claude is K's whole brain; don't announce every quick answer
-        if ack is not None:
-            ack.join(timeout=10)
         return
     line = router.HANDOFF_LINES[tier]
     console.print(f"[dim]{line}[/dim]")
@@ -43,14 +41,29 @@ def _say_handoff(tier: str, console: Any, session: Any, ack: Any, quiet: bool = 
     speak(line, console, session)
 
 
-def _run(question, tier, history, kcfg, console, session, ack):
+def _run(question, tier, history, kcfg, console, session, ack, stream=False):
     brain_all = getattr(kcfg, "claude_brain", "hybrid") == "all"
     _say_handoff(tier, console, session, ack, quiet=brain_all and tier == router.HAIKU)
-    with console.status("[dim]Asking Claude...[/dim]"):
-        return router.ask_claude(
-            question, tier, _context(history),
-            claude_path=getattr(kcfg, "claude_path", ""),
+    path = getattr(kcfg, "claude_path", "")
+    if stream and session is not None:
+        from openjarvis.cli._voice_chat import speak
+
+        pending = [ack]
+
+        def on_sentence(sentence: str) -> None:
+            if pending[0] is not None:  # let the "one moment" finish first
+                pending[0].join(timeout=10)
+                pending[0] = None
+            speak(sentence, console, session)
+
+        return router.stream_claude(
+            question, tier, on_sentence, _context(history), claude_path=path
         )
+    with console.status("[dim]Asking Claude...[/dim]"):
+        result = router.ask_claude(question, tier, _context(history), claude_path=path)
+    if ack is not None:
+        ack.join(timeout=10)
+    return result
 
 
 def route_and_ask(
@@ -72,7 +85,7 @@ def route_and_ask(
         return route, None, ""
     tier = _cap(route.tier, getattr(kcfg, "claude_max_model", "opus"))
     try:
-        result = _run(model_input, tier, history, kcfg, console, session, ack)
+        result = _run(model_input, tier, history, kcfg, console, session, ack, stream=True)
     except Exception:
         logger.debug("K claude hand-off failed", exc_info=True)
         return route, None, "error"
