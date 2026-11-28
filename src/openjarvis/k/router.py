@@ -235,7 +235,7 @@ _RUN_SYSTEM = (
 
 _RUN_TOOLS = [
     "Bash(tools/k-tool:*)", "Read", "Glob", "Grep",
-    "Write(memory/**)", "Edit(memory/**)",
+    "Edit(memory/**)",
 ]
 
 
